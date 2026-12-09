@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>RaumScan</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RaumScan">
+<meta name="theme-color" content="#000000">
+<style>
+:root{--or:#ff9500;--gr:#34c759;--glass:rgba(40,40,44,.62);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:#fff;border:0;background:none;padding:0;cursor:pointer}
+button:disabled{opacity:.35}
+.screen{position:fixed;inset:0;display:none}
+.screen.on{display:block}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.circle{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;flex:none}
+.pill{min-height:56px;border-radius:28px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 20px;flex:1}
+.orange{background:var(--or)}.green{background:var(--gr)}
+svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* Scan */
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .12s}
+#hud{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--st) + 12px) 14px calc(var(--sb) + 14px);pointer-events:none}
+#hud>*{pointer-events:auto}
+#top{border-radius:16px;padding:12px;text-align:center}
+#count{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+#bar{height:4px;background:rgba(255,255,255,.25);border-radius:2px;margin:6px 0 8px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--gr);transition:width .2s}
+#hint{font-size:15px}
+.row{display:flex;gap:12px;align-items:center}
+#shutter{width:76px;height:76px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
+#shutter i{width:62px;height:62px;border-radius:50%;background:#fff;display:block}
+#shutter:disabled{opacity:1}#shutter:disabled i{opacity:.3}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:32px;text-align:center;background:radial-gradient(circle at 50% 35%,#2a2a2e,#000 70%)}
+#start h1{margin:0;font-size:34px}
+#start p{margin:0;color:#bbb;max-width:340px}
+#start .pill{flex:none;width:min(320px,100%)}
+#rot{position:absolute;inset:0;background:#000;display:none;place-items:center;text-align:center;padding:30px;z-index:50}
+@media (orientation:landscape) and (max-height:600px){#rot{display:grid}}
+/* Sheets */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;z-index:20;align-items:flex-end}
+.sheet.on{display:flex}
+.panel{background:#1c1c1e;width:100%;max-height:88%;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(var(--sb) + 20px);-webkit-overflow-scrolling:touch}
+.panel h2{margin:4px 0 14px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+.panel h2 button{color:var(--or);font-size:17px;font-weight:600}
+.grp{background:#2c2c2e;border-radius:12px;padding:4px 14px;margin-bottom:6px}
+.grp>div{padding:12px 0;border-bottom:1px solid #3a3a3c}
+.grp>div:last-child{border:0}
+.foot{color:#8e8e93;font-size:13px;margin:0 4px 18px}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:12px}
+input[type=range]{width:100%;accent-color:var(--or)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:16px;background:#3a3a3c;position:relative;flex:none;transition:background .2s}
+input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:left .2s}
+input[type=checkbox]:checked{background:var(--gr)}input[type=checkbox]:checked::after{left:22px}
+select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;border:0;border-radius:8px;padding:10px}
+/* Library */
+.scanrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #3a3a3c;width:100%;text-align:left}
+.scanrow img,.scanrow .ph{width:56px;height:72px;border-radius:8px;object-fit:cover;background:#3a3a3c;flex:none}
+.scanrow b{display:block}.scanrow small{color:#8e8e93}
+.scanrow .acts{margin-left:auto;display:flex;gap:6px}
+.scanrow .acts button{width:40px;height:40px;border-radius:50%;background:#3a3a3c;display:grid;place-items:center}
+.scanrow .acts svg.i{width:20px;height:20px}
+.empty{color:#8e8e93;text-align:center;padding:40px 0}
+/* Dialog */
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;z-index:60;padding:30px}
+#dlg.on{display:grid}
+#dlg>div{background:#2c2c2e;border-radius:16px;max-width:320px;width:100%;text-align:center;overflow:hidden}
+#dlg p{margin:0;padding:20px 18px}
+#dlg .b{display:flex;border-top:1px solid #3a3a3c}
+#dlg .b button{flex:1;padding:14px;font-size:17px}
+#dlg .b button+button{border-left:1px solid #3a3a3c;color:#ff453a;font-weight:600}
+/* Viewer */
+#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.vtop,.vbot{position:absolute;left:0;right:0;display:flex;gap:10px;align-items:center;padding:0 14px}
+.vtop{top:calc(var(--st) + 12px)}.vbot{bottom:calc(var(--sb) + 16px);justify-content:center}
+#vinfo{flex:1;text-align:center;border-radius:14px;padding:8px 10px;font-size:14px}
+#vinfo b{display:block;font-size:16px}
+.circle.active{background:var(--or)}
+/* Detail */
+#detail{background:#000;z-index:30}
+#dwrap{position:absolute;inset:0;overflow:hidden;touch-action:none}
+#dimg{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;will-change:transform}
+#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 110px);transform:translateX(-50%);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .3s;z-index:70;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- ============ SCAN ============ -->
+<section id="scan" class="screen on">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="flash"></div>
+  <div id="hud">
+    <div id="top" class="glass">
+      <div id="prog" hidden><div id="count">0 / 0</div><div id="bar"><i></i></div></div>
+      <div id="hint">Kamera wird gestartet …</div>
+    </div>
+    <div id="bot"></div>
+  </div>
+  <div id="start">
+    <h1>RaumScan</h1>
+    <p>Marker auf einer Kugel um dich herum. Richte das Fadenkreuz auf den orangen Marker, halte kurz still, und das Foto wird automatisch ausgelöst.</p>
+    <button class="pill orange" id="go">Kamera &amp; Bewegungssensoren freigeben</button>
+    <p id="starterr" style="color:#ff6b5e"></p>
+  </div>
+</section>
+
+<!-- ============ VIEWER ============ -->
+<section id="viewer" class="screen">
+  <canvas id="gl"></canvas>
+  <div class="vtop">
+    <button class="circle glass" id="vclose" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="vinfo" class="glass"><b>–</b><span></span></div>
+    <button class="circle glass" id="vgyro" aria-label="Gyroskop"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M3 9a9 9 0 0 0 0 6M21 9a9 9 0 0 1 0 6"/></svg></button>
+  </div>
+  <div class="vbot">
+    <button class="circle glass" id="vprev" aria-label="Vorheriges"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="circle glass" id="vfull" aria-label="Vollbild"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="circle glass" id="vnext" aria-label="Nächstes"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</section>
+
+<!-- ============ DETAIL ============ -->
+<section id="detail" class="screen">
+  <div id="dwrap"><img id="dimg" alt=""></div>
+  <div class="vtop">
+    <button class="circle glass" id="dclose" aria-label="Zurück"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="dinfo" class="glass" style="flex:1;text-align:center;border-radius:14px;padding:8px 10px;font-size:14px"></div>
+    <button class="circle glass" id="dshare" aria-label="Teilen"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg></button>
+  </div>
+</section>
+
+<!-- ============ SHEETS ============ -->
+<div class="sheet" id="settings"><div class="panel">
+  <h2>Einstellungen <button data-close>Fertig</button></h2>
+  <div class="grp"><div>
+    <div>Überlappung: <b id="ovv">30 %</b></div>
+    <input type="range" id="ov" min="0.15" max="0.5" step="0.05">
+  </div></div>
+  <p class="foot">Mehr Überlappung = mehr Fotos, aber zuverlässigeres Zusammensetzen. 30 % ist ein guter Startwert.</p>
+  <div class="grp">
+    <div class="tg"><span>Boden (Nadir) fotografieren</span><input type="checkbox" id="nadir"></div>
+    <div class="tg"><span>Automatisch auslösen</span><input type="checkbox" id="auto"></div>
+    <div class="tg"><span>Auslöseton</span><input type="checkbox" id="sound"></div>
+  </div>
+  <p class="foot">Die Bilder bleiben in diesem Browser gespeichert. Über die Scan-Liste kannst du sie als ZIP sichern oder teilen (dort auch „Bild sichern“ für die Fotos-App).</p>
+  <div class="grp"><div>
+    <div>Sichtfeld der Kamera (lange Bildseite): <b id="fovv">63°</b></div>
+    <input type="range" id="fov" min="40" max="110" step="1">
+  </div><div>
+    <div style="margin-bottom:8px">Kamera</div>
+    <select id="cam"></select>
+  </div></div>
+  <p class="foot">Der Browser kennt das Sichtfeld nicht, daher wird es hier eingestellt. So prüfst du es: Richte das Fadenkreuz auf eine Ecke im Raum und dreh das Handy langsam. Wenn die Marker mit dem Raum mitwandern, stimmt der Wert. Laufen sie schneller als das Bild, verringerst du den Wert. Laufen sie langsamer, erhöhst du ihn. Hauptkamera (1×): ungefähr 60–66°. <span id="res"></span></p>
+</div></div>
+
+<div class="sheet" id="library"><div class="panel">
+  <h2>Scans <button data-close>Fertig</button></h2>
+  <div id="list"></div>
+  <p class="foot" style="margin-top:14px">Teilen: alle Fotos über das Teilen-Menü (AirDrop, „Bilder sichern“ …). ZIP: Fotos und metadata.json für PTGui oder Hugin.</p>
+</div></div>
+
+<div id="dlg"><div><p id="dlgt"></p><div class="b"><button id="dlgno">Abbrechen</button><button id="dlgyes">Löschen</button></div></div></div>
+<div id="toast" class="glass"></div>
+<div id="rot"><div><b>Bitte Hochformat verwenden</b><br><span style="color:#aaa">RaumScan funktioniert nur, wenn du das Handy hochkant hältst.</span></div></div>
+
+<script>
+{
+'use strict';
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const ICON = {
+  gear: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  stack: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>',
+  undo: '<svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+  globe: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  share: '<svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg>',
+  zip: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
+  trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  cam: '<svg class="i" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><circle cx="12" cy="12" r="3"/></svg>'
+};
+
+// ---------------- Einstellungen ----------------
+const settings = Object.assign({ overlap: 0.3, nadir: true, auto: true, sound: true, fov: 63, cam: '' },
+  (() => { try { return JSON.parse(localStorage.getItem('raumscan.settings')) || {}; } catch { return {}; } })());
+const saveSettings = () => { try { localStorage.setItem('raumscan.settings', JSON.stringify(settings)); } catch {} };
+
+// Parameter (wie ScanController.swift)
+const P = {
+  markerDistance: 1.0,   // m, nur für die Markergröße
+  ringRadius: 0.05,      // m
+  alignTolerance: 2.5,   // °, automatisch auslösen
+  manualTolerance: 6,    // °, manueller Auslöser
+  maxRoll: 8,            // °
+  maxSpeed: 8,           // °/s, gilt als ruhig gehalten
+  holdDuration: 0.5,     // s
+  switchHysteresis: 5,   // °
+  jpegQuality: 0.92
+};
+
+// ---------------- Speicher (IndexedDB) ----------------
+const DB = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('raumscan', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('scans', { keyPath: 'id' }); d.createObjectStore('images'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = async (store, mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode); let out;
+      Promise.resolve(fn(t)).then(v => out = v);
+      t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  };
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return {
+    putScan: s => tx('scans', 'readwrite', t => { t.objectStore('scans').put(s); }),
+    getScan: id => tx('scans', 'readonly', t => req(t.objectStore('scans').get(id))),
+    allScans: () => tx('scans', 'readonly', t => req(t.objectStore('scans').getAll())),
+    putImage: (key, blob) => tx('images', 'readwrite', t => { t.objectStore('images').put(blob, key); }),
+    getImage: key => tx('images', 'readonly', t => req(t.objectStore('images').get(key))),
+    delImage: key => tx('images', 'readwrite', t => { t.objectStore('images').delete(key); }),
+    async delScan(s) {
+      await tx(['scans', 'images'], 'readwrite', t => {
+        t.objectStore('scans').delete(s.id);
+        for (const e of s.images) t.objectStore('images').delete(s.id + '/' + e.file);
+      });
+    }
+  };
+})();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+// ---------------- Kugelraster (SphereGrid.swift) ----------------
+function makeGrid(hFOV, vFOV, overlap, includeNadir) {
+  const halfPi = Math.PI / 2, vStep = vFOV * (1 - overlap), hStep = hFOV * (1 - overlap), minFOV = Math.min(hFOV, vFOV);
+  const poleEdge = halfPi - minFOV / 2;
+  const topRing = poleEdge + overlap * minFOV - vFOV / 2;
+  const ringCount = topRing > 0 ? Math.ceil(topRing / vStep) : 0;
+  const ringPitches = []; for (let i = 1; i <= ringCount; i++) ringPitches.push(i * topRing / ringCount);
+  const ring = p => {
+    const edge = Math.max(0, Math.abs(p) - vFOV / 2);
+    const n = Math.max(3, Math.ceil(2 * Math.PI * Math.cos(edge) / hStep));
+    return Array.from({ length: n }, (_, i) => ({ yaw: i * 2 * Math.PI / n, pitch: p }));
+  };
+  let pts = ring(0);
+  for (const p of ringPitches) pts = pts.concat(ring(p));
+  pts.push({ yaw: 0, pitch: halfPi });
+  for (const p of ringPitches) pts = pts.concat(ring(-p));
+  if (includeNadir) pts.push({ yaw: 0, pitch: -halfPi });
+  return pts;
+}
+// Welt: x = Ost, y = Nord, z = oben (DeviceOrientation-Rahmen). Gier positiv = nach links.
+const dirOf = (yaw, pitch) => [Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch)];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const angDeg = (a, b) => Math.acos(clamp(dot(a, b), -1, 1)) * R2D;
+
+// ---------------- Lage des Handys ----------------
+// Rotationsmatrix gemäß W3C DeviceOrientation (Gerät → Erde), Spalten = Geräteachsen
+let orient = null, orientTime = 0;
+function onOrient(e) {
+  if (e.alpha == null) return;
+  const a = e.alpha * D2R, b = e.beta * D2R, g = e.gamma * D2R;
+  const cX = Math.cos(b), cY = Math.cos(g), cZ = Math.cos(a), sX = Math.sin(b), sY = Math.sin(g), sZ = Math.sin(a);
+  const m = [
+    cZ * cY - sZ * sX * sY, -cX * sZ, cY * sZ * sX + cZ * sY,
+    cY * sZ + cZ * sX * sY, cZ * cX, sZ * sY - cZ * cY * sX,
+    -cX * sY, sX, cX * cY
+  ];
+  orient = m; orientTime = performance.now();
+}
+const colOf = (m, c) => [m[c], m[3 + c], m[6 + c]];
+function poseOf(m) {
+  const right = colOf(m, 0), up = colOf(m, 1), back = colOf(m, 2);
+  const fwd = [-back[0], -back[1], -back[2]];
+  return { fwd, right, up, yaw: Math.atan2(fwd[1], fwd[0]), pitch: Math.asin(clamp(fwd[2], -1, 1)), roll: Math.atan2(right[2], up[2]) };
+}
+// Weltvektor → Gerätekoordinaten (x rechts, y oben, z aus dem Bildschirm)
+const toDevice = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+
+// ---------------- Kamera ----------------
+const video = $('video');
+let stream = null;
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const base = { width: { ideal: 4032 }, height: { ideal: 3024 } };
+  const video_c = settings.cam ? Object.assign({ deviceId: { exact: settings.cam } }, base) : Object.assign({ facingMode: 'environment' }, base);
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: video_c, audio: false }); }
+  catch (e) {
+    if (settings.cam) { settings.cam = ''; saveSettings(); return startCamera(); }
+    throw e;
+  }
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  await new Promise(r => video.videoWidth ? r() : video.addEventListener('loadedmetadata', r, { once: true }));
+  fillCameras();
+}
+async function fillCameras() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const cur = stream && stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings().deviceId;
+    const sel = $('cam'); sel.textContent = '';
+    devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('Kamera ' + (i + 1)); if (d.deviceId === cur) o.selected = true; sel.appendChild(o); });
+  } catch {}
+}
+// Sichtfeld im Hochformat aus Einstellung + Seitenverhältnis des Videos
+function cameraFOV() {
+  const vw = video.videoWidth || 3, vh = video.videoHeight || 4;
+  const long = Math.max(vw, vh), short = Math.min(vw, vh);
+  const L = settings.fov * D2R, S = 2 * Math.atan(Math.tan(L / 2) * short / long);
+  // im Hochformat: horizontal = kurze Seite
+  return vh >= vw ? { h: S, v: L } : { h: L, v: S };
+}
+
+// ---------------- Scan-Ablauf ----------------
+const S = {
+  phase: 'idle', targets: [], startYaw: 0, activeID: null, holdStart: null, holdProgress: 0,
+  lastFwd: null, lastT: 0, speed: 0, capturing: false, lastCaptured: null, scan: null,
+  aligned: false, canManual: false, arrow: null, hint: ''
+};
+const overlay = $('overlay'), ctx = overlay.getContext('2d');
+let audioCtx = null;
+
+function setHint(t) { if (S.hint !== t) { S.hint = t; $('hint').textContent = t; } }
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200); }
+
+function renderBottom() {
+  const b = $('bot'); const c = S.targets.filter(t => t.captured).length;
+  $('prog').hidden = S.phase === 'idle';
+  $('count').textContent = c + ' / ' + S.targets.length;
+  $('bar').firstElementChild.style.width = (S.targets.length ? 100 * c / S.targets.length : 0) + '%';
+  if (S.phase === 'idle') {
+    b.innerHTML = `<div class="row"><button class="circle glass" id="bset" aria-label="Einstellungen">${ICON.gear}</button>
+      <button class="circle glass" id="blib" aria-label="Scans">${ICON.stack}</button>
+      <button class="pill orange" id="bstart">${ICON.cam} Scan starten</button></div>`;
+    $('bset').onclick = () => openSheet('settings');
+    $('blib').onclick = openLibrary;
+    $('bstart').onclick = startScan;
+  } else if (S.phase === 'scanning') {
+    b.innerHTML = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bundo" aria-label="Rückgängig" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
+      <button id="shutter" aria-label="Auslösen" disabled><i></i></button>
+      <button class="pill glass" id="bdone" style="flex:none;width:84px;padding:0">Fertig</button></div>`;
+    $('bundo').onclick = undoLast;
+    $('shutter').onclick = manualShoot;
+    $('bdone').onclick = finish;
+  } else {
+    b.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px">
+      <button class="pill green" id="bview" ${c ? '' : 'disabled'}>${ICON.globe} Ansehen</button>
+      <div class="row"><button class="pill orange" id="bshare" ${c ? '' : 'disabled'}>${ICON.share} Teilen</button>
+      <button class="pill glass" id="bnew">Neuer Scan</button></div>
+      <div class="row"><button class="pill glass" id="bundo2" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo} Letztes wiederholen</button></div></div>`;
+    $('bview').onclick = async () => openViewer(await DB.getScan(S.scan.id));
+    $('bshare').onclick = async () => shareScan(await DB.getScan(S.scan.id));
+    $('bnew').onclick = reset;
+    $('bundo2').onclick = undoLast;
+  }
+}
+
+async function startScan() {
+  if (!orient || performance.now() - orientTime > 1000) { setHint('Keine Bewegungsdaten – bewege das Handy kurz.'); return; }
+  const pose = poseOf(orient);
+  S.startYaw = pose.yaw;
+  const fov = cameraFOV();
+  S.targets = makeGrid(fov.h, fov.v, settings.overlap, settings.nadir).map((g, i) => {
+    const yaw = g.yaw + S.startYaw;
+    return { id: i, yaw, pitch: g.pitch, dir: dirOf(yaw, g.pitch), captured: false };
+  });
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const name = `Scan_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+  S.scan = { id: name, created: d.toISOString(), horizontalFOV: fov.h * R2D, verticalFOV: fov.v * R2D, overlap: settings.overlap, images: [] };
+  await DB.putScan(S.scan);
+  S.activeID = null; S.lastCaptured = null; S.holdStart = null;
+  S.phase = 'scanning';
+  requestWakeLock();
+  renderBottom();
+}
+
+function finish() {
+  S.phase = 'finished'; S.arrow = null; S.holdProgress = 0;
+  setHint(`Fertig! ${S.targets.filter(t => t.captured).length} Fotos gespeichert.`);
+  releaseWakeLock();
+  renderBottom();
+}
+function reset() {
+  S.phase = 'idle'; S.targets = []; S.scan = null; S.lastCaptured = null; S.activeID = null;
+  releaseWakeLock(); renderBottom();
+}
+function manualShoot() { if (S.phase === 'scanning' && S.canManual && S.activeID != null) capture(S.activeID); }
+
+async function undoLast() {
+  const id = S.lastCaptured; if (id == null) return;
+  const t = S.targets.find(t => t.id === id); if (!t) return;
+  t.captured = false; S.lastCaptured = null;
+  const file = fileName(id);
+  S.scan.images = S.scan.images.filter(e => e.index !== id);
+  await DB.delImage(S.scan.id + '/' + file);
+  await DB.putScan(S.scan);
+  if (S.phase === 'finished') { S.phase = 'scanning'; requestWakeLock(); }
+  S.activeID = null;
+  renderBottom();
+}
+const fileName = id => 'Bild_' + String(id + 1).padStart(3, '0') + '.jpg';
+
+async function capture(id) {
+  if (S.capturing) return;
+  const target = S.targets.find(t => t.id === id); if (!target || !orient) return;
+  S.capturing = true; S.holdStart = null; S.holdProgress = 0;
+  const pose = poseOf(orient);
+  const f = $('flash'); f.style.opacity = .6; setTimeout(() => f.style.opacity = 0, 120);
+  beep();
+  try {
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', P.jpegQuality));
+    c.width = c.height = 1;
+    if (!blob) throw new Error('kein Bild');
+    const entry = {
+      index: id, file: fileName(id),
+      yaw: wrap(pose.yaw - S.startYaw) * R2D, pitch: pose.pitch * R2D, roll: pose.roll * R2D,
+      targetYaw: wrap(target.yaw - S.startYaw) * R2D, targetPitch: target.pitch * R2D,
+      date: new Date().toISOString(), width: video.videoWidth, height: video.videoHeight
+    };
+    await DB.putImage(S.scan.id + '/' + entry.file, blob);
+    S.scan.images = S.scan.images.filter(e => e.index !== id).concat(entry).sort((a, b) => a.index - b.index);
+    await DB.putScan(S.scan);
+    if (S.phase !== 'scanning') return;
+    target.captured = true; S.lastCaptured = id; S.activeID = null;
+    renderBottom();
+    if (S.targets.every(t => t.captured)) finish();
+  } catch (e) {
+    setHint('Speichern fehlgeschlagen – bitte erneut versuchen.');
+  } finally { S.capturing = false; }
+}
+
+function beep() {
+  if (!settings.sound || !audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 1400; g.gain.setValueAtTime(0.15, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.09);
+  } catch {}
+}
+
+let wakeLock = null;
+async function requestWakeLock() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch {} }
+function releaseWakeLock() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.phase === 'scanning') requestWakeLock(); });
+
+// ---------------- Pro Frame: Ausrichtung prüfen und zeichnen ----------------
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!$('scan').classList.contains('on')) return;
+  const W = overlay.clientWidth, H = overlay.clientHeight, dpr = devicePixelRatio || 1;
+  if (overlay.width !== Math.round(W * dpr) || overlay.height !== Math.round(H * dpr)) { overlay.width = Math.round(W * dpr); overlay.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (!orient || !video.videoWidth) return;
+  if (now - orientTime > 1500) { setHint('Keine Bewegungsdaten vom Gerät.'); return; }
+
+  const m = orient, pose = poseOf(m);
+  // Brennweite in CSS-Pixeln (Video füllt den Bildschirm per object-fit: cover)
+  const vw = video.videoWidth, vh = video.videoHeight, fov = cameraFOV();
+  const s = Math.max(W / vw, H / vh);
+  const f = (vw / 2) / Math.tan(fov.h / 2) * s;
+  const cx = W / 2, cy = H / 2;
+
+  if (S.phase !== 'scanning') {
+    if (S.phase === 'idle') setHint('Stell dich in die Raummitte und tippe auf „Scan starten“.');
+    drawCrosshair(cx, cy, 0, false, false);
+    return;
+  }
+  // Drehgeschwindigkeit (geglättet)
+  const t = now / 1000;
+  if (S.lastFwd && t > S.lastT) S.speed = S.speed * 0.8 + angDeg(S.lastFwd, pose.fwd) / (t - S.lastT) * 0.2;
+  S.lastFwd = pose.fwd; S.lastT = t;
+
+  // nächster offener Marker
+  let bestID = null, best = Infinity; const angles = {};
+  for (const tg of S.targets) if (!tg.captured) { const a = angDeg(pose.fwd, tg.dir); angles[tg.id] = a; if (a < best) { best = a; bestID = tg.id; } }
+  if (bestID == null) return;
+  if (S.activeID != null && angles[S.activeID] != null && angles[S.activeID] <= best + P.switchHysteresis) { bestID = S.activeID; best = angles[S.activeID]; }
+  if (bestID !== S.activeID) { S.activeID = bestID; S.holdStart = null; }
+  const active = S.targets.find(x => x.id === bestID);
+
+  // Marker zeichnen
+  const ringPx = f * P.ringRadius / P.markerDistance, pulse = 1 + 0.15 * (1 + Math.sin(now / 1000 * Math.PI / 0.45));
+  for (const tg of S.targets) {
+    const v = toDevice(m, tg.dir);
+    if (v[2] > -0.05) continue;
+    const x = cx + f * v[0] / -v[2], y = cy - f * v[1] / -v[2];
+    if (x < -80 || y < -80 || x > W + 80 || y > H + 80) continue;
+    const isActive = tg.id === S.activeID;
+    const col = tg.captured ? '52,199,89' : isActive ? '255,149,0' : '255,255,255';
+    const r = ringPx * (isActive ? pulse : 1) / Math.max(0.3, -v[2]);
+    ctx.globalAlpha = tg.captured ? 0.45 : 1;
+    ctx.strokeStyle = ctx.fillStyle = `rgb(${col})`;
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 3;
+    ctx.lineWidth = Math.max(2, r * 0.18);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, Math.max(2.5, r * 0.2), 0, 2 * Math.PI); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+
+  // Richtungspfeil
+  if (best > 25) {
+    const v = toDevice(m, active.dir);
+    let ang = Math.atan2(v[0], v[1]);
+    if (Math.hypot(v[0], v[1]) < 1e-3) ang = Math.PI;
+    drawArrow(cx, cy, ang);
+  }
+
+  const rollDeg = Math.abs(pose.roll) * R2D, pitchDeg = Math.abs(pose.pitch) * R2D;
+  const rollOK = pitchDeg > 60 || rollDeg < P.maxRoll;
+  const steady = S.speed < P.maxSpeed;
+  const aligned = best < P.alignTolerance;
+  S.aligned = aligned && rollOK;
+  const canManual = best < P.manualTolerance && rollOK && !S.capturing;
+  if (canManual !== S.canManual) { S.canManual = canManual; const sh = $('shutter'); if (sh) sh.disabled = !canManual; }
+
+  const remaining = S.targets.filter(x => !x.captured).length;
+  if (!rollOK) setHint(`Handy gerade halten (${Math.round(rollDeg)}° geneigt)`);
+  else if (aligned && !steady) setHint('Ruhig halten …');
+  else if (aligned) setHint('Perfekt – halten …');
+  else setHint(`Kreis auf den orangen Marker richten (${remaining} übrig). Dreh dich um die Linse, nicht um dich selbst.`);
+
+  if (settings.auto && aligned && rollOK && steady && !S.capturing) {
+    if (S.holdStart == null) S.holdStart = t;
+    S.holdProgress = Math.min(1, (t - S.holdStart) / P.holdDuration);
+    if (S.holdProgress >= 1) capture(S.activeID);
+  } else { S.holdStart = null; S.holdProgress = 0; }
+
+  drawCrosshair(cx, cy, S.holdProgress, S.aligned, true);
+}
+function drawCrosshair(cx, cy, progress, aligned) {
+  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, 32, 0, 2 * Math.PI); ctx.stroke();
+  if (progress > 0) {
+    ctx.strokeStyle = '#34c759'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(cx, cy, 32, -Math.PI / 2, -Math.PI / 2 + progress * 2 * Math.PI); ctx.stroke();
+  }
+  ctx.fillStyle = aligned ? '#34c759' : '#fff';
+  ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 2 * Math.PI); ctx.fill();
+  ctx.shadowBlur = 0;
+}
+function drawArrow(cx, cy, ang) {
+  const R = 110, x = cx + Math.sin(ang) * R, y = cy - Math.cos(ang) * R;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
+  ctx.strokeStyle = '#ff9500'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 18); ctx.lineTo(0, -18); ctx.moveTo(-13, -5); ctx.lineTo(0, -18); ctx.lineTo(13, -5); ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------- Start (Berechtigungen brauchen eine Berührung) ----------------
+$('go').onclick = async () => {
+  $('starterr').textContent = '';
+  if (!window.isSecureContext) { $('starterr').textContent = 'Die Seite muss über https:// geöffnet werden, sonst gibt der Browser Kamera und Sensoren nicht frei.'; return; }
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const p = await DeviceOrientationEvent.requestPermission();
+      if (p !== 'granted') throw new Error('Bewegungssensoren wurden nicht freigegeben. Seite neu laden und „Erlauben“ wählen.');
+    }
+    window.addEventListener('deviceorientation', onOrient);
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {}
+    await startCamera();
+    $('start').remove();
+    renderBottom();
+  } catch (e) {
+    $('starterr').textContent = (e && e.name === 'NotAllowedError') ? 'Kamerazugriff verweigert. In Safari: aA › Website-Einstellungen › Kamera › Erlauben.' : (e.message || String(e));
+  }
+};
+
+// ---------------- Einstellungen ----------------
+function openSheet(id) { $(id).classList.add('on'); }
+document.querySelectorAll('.sheet').forEach(s => {
+  s.addEventListener('click', e => { if (e.target === s || e.target.hasAttribute('data-close')) s.classList.remove('on'); });
+});
+const ovEl = $('ov'), fovEl = $('fov');
+ovEl.value = settings.overlap; fovEl.value = settings.fov;
+$('nadir').checked = settings.nadir; $('auto').checked = settings.auto; $('sound').checked = settings.sound;
+const showVals = () => {
+  $('ovv').textContent = Math.round(settings.overlap * 100) + ' %';
+  $('fovv').textContent = settings.fov + '°';
+  $('res').textContent = video.videoWidth ? `Aktuelle Auflösung: ${video.videoWidth} × ${video.videoHeight}.` : '';
+};
+showVals();
+ovEl.oninput = () => { settings.overlap = +ovEl.value; showVals(); saveSettings(); };
+fovEl.oninput = () => { settings.fov = +fovEl.value; showVals(); saveSettings(); };
+['nadir', 'auto', 'sound'].forEach(k => $(k).onchange = () => { settings[k] = $(k).checked; saveSettings(); });
+$('cam').onchange = async () => { settings.cam = $('cam').value; saveSettings(); try { await startCamera(); showVals(); } catch (e) { toast('Kamera konnte nicht gewechselt werden'); } };
+new MutationObserver(showVals).observe($('settings'), { attributes: true });
+
+// ---------------- Bibliothek ----------------
+async function openLibrary() {
+  openSheet('library');
+  const list = $('list'); list.innerHTML = '<div class="empty">Lade …</div>';
+  const scans = (await DB.allScans()).filter(s => s.images.length).sort((a, b) => b.created.localeCompare(a.created));
+  if (!scans.length) { list.innerHTML = '<div class="empty">Noch keine Scans vorhanden.</div>'; return; }
+  list.textContent = '';
+  for (const s of scans) {
+    const row = document.createElement('div'); row.className = 'scanrow';
+    row.innerHTML = `<div class="ph"></div><div style="flex:1;min-width:0"><b></b><small></small></div>
+      <div class="acts"><button data-a="share" aria-label="Teilen">${ICON.share}</button><button data-a="zip" aria-label="ZIP">${ICON.zip}</button><button data-a="del" aria-label="Löschen">${ICON.trash}</button></div>`;
+    row.querySelector('b').textContent = new Date(s.created).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+    row.querySelector('small').textContent = s.images.length + ' Fotos';
+    row.addEventListener('click', e => {
+      const a = e.target.closest('button'); const act = a && a.dataset.a;
+      if (act === 'share') shareScan(s);
+      else if (act === 'zip') downloadZip(s);
+      else if (act === 'del') confirmDlg('Scan löschen? Alle Fotos dieses Scans werden aus dem Browser entfernt.', async () => { await DB.delScan(s); openLibrary(); });
+      else { $('library').classList.remove('on'); openViewer(s); }
+    });
+    list.appendChild(row);
+    DB.getImage(s.id + '/' + s.images[0].file).then(async b => {
+      if (!b) return; const url = await thumbURL(b, 200);
+      const img = document.createElement('img'); img.src = url; row.querySelector('.ph').replaceWith(img);
+    }).catch(() => {});
+  }
+}
+async function thumbURL(blob, px) {
+  const c = await scaled(blob, px); return new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/jpeg', 0.8));
+}
+async function scaled(blob, px) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, px / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+  return c;
+}
+function confirmDlg(text, yes) {
+  $('dlgt').textContent = text; $('dlg').classList.add('on');
+  $('dlgno').onclick = () => $('dlg').classList.remove('on');
+  $('dlgyes').onclick = () => { $('dlg').classList.remove('on'); yes(); };
+}
+function metadataOf(s) {
+  return JSON.stringify({
+    created: s.created, horizontalFOV: s.horizontalFOV, verticalFOV: s.verticalFOV, overlap: s.overlap,
+    images: s.images.map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, targetPitch: e.targetPitch, targetYaw: e.targetYaw, yaw: e.yaw }))
+  }, null, 2);
+}
+async function shareScan(s) {
+  try {
+    const files = [];
+    for (const e of s.images) { const b = await DB.getImage(s.id + '/' + e.file); if (b) files.push(new File([b], e.file, { type: 'image/jpeg' })); }
+    if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: s.id });
+    else { toast('Teilen nicht möglich – lade das ZIP herunter.'); downloadZip(s); }
+  } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen fehlgeschlagen'); }
+}
+
+// ZIP ohne Kompression (JPEGs sind schon komprimiert)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(entries) {
+  const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+  const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  for (const { name, data } of entries) {
+    const nm = enc.encode(name), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    parts.push(h.buffer, nm, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+    c.setUint16(28, nm.length, true); c.setUint32(42, offset, true);
+    central.push(c.buffer, nm);
+    offset += 30 + nm.length + data.length;
+  }
+  const csize = central.reduce((n, p) => n + p.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, entries.length, true); e.setUint16(10, entries.length, true);
+  e.setUint32(12, csize, true); e.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
+}
+async function downloadZip(s) {
+  toast('ZIP wird erstellt …');
+  const entries = [];
+  for (const e of s.images) { const b = await DB.getImage(s.id + '/' + e.file); if (b) entries.push({ name: s.id + '/' + e.file, data: new Uint8Array(await b.arrayBuffer()) }); }
+  entries.push({ name: s.id + '/metadata.json', data: new TextEncoder().encode(metadataOf(s)) });
+  const url = URL.createObjectURL(makeZip(entries));
+  const a = document.createElement('a'); a.href = url; a.download = s.id + '.zip'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// ---------------- Kugelansicht (SphereViewer.swift) ----------------
+const V = {
+  radius: 10, maxScale: 1.6, focusRadius: 22 * D2R, dimmed: 0.6, lowPx: 512, highPx: 1600, maxHigh: 4, maxPitch: Math.PI / 2 - 0.001,
+  on: false, scan: null, nodes: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [], anim: null, gyro: false, gyroOffset: 0,
+  renderer: null, scene: null, camera: null, urls: []
+};
+// Richtung im three.js-Raum (y oben, Blick bei 0/0 = −z, Gier positiv = links)
+const tDir = (yaw, pitch) => new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+const camQuat = (yaw, pitch) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+
+async function openViewer(scan) {
+  if (!scan || !scan.images.length) return;
+  if (typeof THREE === 'undefined') { toast('Kugelansicht braucht eine Internetverbindung (three.js).'); return; }
+  closeViewer();
+  $('scan').classList.remove('on'); $('viewer').classList.add('on');
+  V.on = true; V.scan = scan; V.focused = -1; V.highOrder = []; V.gyro = false; $('vgyro').classList.remove('active');
+  if (!V.renderer) {
+    V.renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
+    V.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    V.scene = new THREE.Scene(); V.scene.background = new THREE.Color(0);
+    V.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    bindViewerGestures();
+  }
+  const hF = scan.horizontalFOV * D2R, vF = scan.verticalFOV * D2R;
+  const w = 2 * V.radius * Math.tan(hF / 2), h = 2 * V.radius * Math.tan(vF / 2), border = w * 0.025;
+  V.nodes = scan.images.map((e, i) => {
+    const yaw = e.yaw * D2R, pitch = e.pitch * D2R, roll = e.roll * D2R;
+    const holder = new THREE.Object3D();
+    holder.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
+    const mat = new THREE.MeshBasicMaterial({ color: 0x262626, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    plane.scale.set(1, 1, 1); plane.position.z = -V.radius; plane.userData.i = i;
+    const fmat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fmat);
+    const group = new THREE.Group(); group.position.z = -V.radius; group.add(frame); group.add(plane); plane.position.z = 0;
+    holder.add(group); V.scene.add(holder);
+    const node = { e, i, yaw, pitch, dir: tDir(yaw, pitch), holder, group, plane, frame, mat, fmat, w, h, border, low: null, high: false };
+    sizeNode(node, e.width && e.height ? e.height / e.width : h / w);
+    return node;
+  });
+  V.yaw = V.nodes[0].yaw; V.pitch = V.nodes[0].pitch; V.fovH = 90;
+  resizeViewer();
+  for (const n of V.nodes) loadTex(n, V.lowPx).then(t => { if (!V.on || n.high) { t && t.dispose(); return; } n.low = t; applyTex(n, t); });
+  requestAnimationFrame(viewerLoop);
+}
+function sizeNode(n, aspect) { n.plane.scale.set(n.w, n.w * aspect, 1); n.frame.scale.set(n.w + 2 * n.border, n.w * aspect + 2 * n.border, 1); }
+async function loadTex(n, px) {
+  try {
+    const b = await DB.getImage(V.scan.id + '/' + n.e.file); if (!b) return null;
+    const c = await scaled(b, px); const t = new THREE.CanvasTexture(c);
+    t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.userData = { aspect: c.height / c.width };
+    return t;
+  } catch { return null; }
+}
+function applyTex(n, t) { if (!t) return; n.mat.map = t; n.mat.color.setScalar(1); n.mat.needsUpdate = true; sizeNode(n, t.userData.aspect); }
+function closeViewer() {
+  V.on = false;
+  if (V.scene) for (const n of V.nodes) {
+    V.scene.remove(n.holder); n.plane.geometry.dispose(); n.frame.geometry.dispose(); n.mat.dispose(); n.fmat.dispose();
+    if (n.mat.map) n.mat.map.dispose(); if (n.low && n.low !== n.mat.map) n.low.dispose();
+  }
+  V.nodes = [];
+}
+function resizeViewer() {
+  const c = $('gl'), W = c.clientWidth, H = c.clientHeight; if (!W) return;
+  V.renderer.setSize(W, H, false);
+  V.camera.aspect = W / H;
+  V.camera.fov = 2 * Math.atan(Math.tan(V.fovH * D2R / 2) / V.camera.aspect) * R2D;
+  V.camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => V.on && resizeViewer());
+
+function viewerLoop(now) {
+  if (!V.on) return;
+  requestAnimationFrame(viewerLoop);
+  if (V.anim) {
+    const k = clamp((now - V.anim.t0) / 350, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    V.yaw = V.anim.y0 + V.anim.dy * e; V.pitch = V.anim.p0 + V.anim.dp * e;
+    if (k >= 1) V.anim = null;
+  }
+  if (V.gyro && orient) {
+    // Lage des Handys → three.js (Erde z oben → y oben)
+    const m = orient;
+    const mat = new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[6], m[7], m[8], 0, -m[3], -m[4], -m[5], 0, 0, 0, 0, 1);
+    const q = new THREE.Quaternion().setFromRotationMatrix(mat);
+    V.camera.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), V.gyroOffset).multiply(q));
+  } else V.camera.quaternion.copy(camQuat(V.yaw, V.pitch));
+
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(V.camera.quaternion);
+  let best = -1, bestA = Infinity;
+  for (const n of V.nodes) {
+    const a = Math.acos(clamp(fwd.dot(n.dir), -1, 1));
+    if (a < bestA) { bestA = a; best = n.i; }
+    const t = Math.max(0, 1 - a / V.focusRadius), f = t * t * (3 - 2 * t);
+    const s = 1 + (V.maxScale - 1) * f;
+    n.group.scale.set(s, s, 1);
+    n.fmat.opacity = f;
+    if (n.mat.map) n.mat.color.setScalar(V.dimmed + (1 - V.dimmed) * f);
+    const order = 10000 - Math.round(a * 1000);
+    n.frame.renderOrder = order * 2; n.plane.renderOrder = order * 2 + 1;
+  }
+  if (best >= 0 && best !== V.focused) focusChanged(best);
+  V.renderer.render(V.scene, V.camera);
+}
+function dirText(e) {
+  const y = Math.round(e.yaw), p = Math.round(e.pitch);
+  if (Math.abs(p) >= 80) return p > 0 ? 'Decke' : 'Boden';
+  const hz = y === 0 ? 'geradeaus' : y > 0 ? `${y}° links` : `${-y}° rechts`;
+  return hz + (Math.abs(p) < 3 ? '' : p > 0 ? ` · ${p}° oben` : ` · ${-p}° unten`);
+}
+function focusChanged(i) {
+  V.focused = i; const n = V.nodes[i];
+  $('vinfo').querySelector('b').textContent = `Bild ${n.e.index + 1} von ${V.nodes.length}`;
+  $('vinfo').querySelector('span').textContent = dirText(n.e);
+  V.highOrder = V.highOrder.filter(x => x !== i); V.highOrder.push(i);
+  if (!n.high) {
+    n.high = true;
+    loadTex(n, V.highPx).then(t => { if (!t) return; if (!V.on || !n.high) { t.dispose(); return; } applyTex(n, t); });
+  }
+  while (V.highOrder.length > V.maxHigh) {
+    const o = V.nodes[V.highOrder.shift()]; o.high = false;
+    if (o.low && o.mat.map !== o.low) { o.mat.map && o.mat.map.dispose(); applyTex(o, o.low); }
+  }
+}
+function snapTo(i) {
+  const n = V.nodes[i]; if (!n) return;
+  if (V.gyro) toggleGyro();
+  V.anim = { t0: performance.now(), y0: V.yaw, p0: V.pitch, dy: wrap(n.yaw - V.yaw), dp: n.pitch - V.pitch };
+}
+function nearestTo(dir) {
+  let best = 0, bd = -2; for (const n of V.nodes) { const d = dir.dot(n.dir); if (d > bd) { bd = d; best = n.i; } } return best;
+}
+function syncFromCamera() {
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(V.camera.quaternion);
+  if (Math.abs(f.y) < 0.999) V.yaw = Math.atan2(-f.x, -f.z);
+  V.pitch = clamp(Math.asin(clamp(f.y, -1, 1)), -V.maxPitch, V.maxPitch);
+}
+function toggleGyro() {
+  if (!V.gyro && !orient) { toast('Keine Bewegungsdaten verfügbar'); return; }
+  V.gyro = !V.gyro; V.anim = null;
+  $('vgyro').classList.toggle('active', V.gyro);
+  if (V.gyro) {
+    // so verschieben, dass die aktuelle Blickrichtung erhalten bleibt
+    const m = orient; const fx = -m[2], fyN = -m[5];
+    const devYaw = Math.atan2(-fx, fyN); // three: x = Ost, −z = Nord
+    V.gyroOffset = V.yaw - devYaw;
+  } else syncFromCamera();
+}
+function bindViewerGestures() {
+  const c = $('gl'); const pts = new Map(); let start = null, pinch0 = null, last = null, vel = { x: 0, y: 0 };
+  const rpp = () => V.fovH * D2R / Math.max(c.clientWidth, 1);
+  c.addEventListener('pointerdown', e => {
+    c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    V.anim = null;
+    if (pts.size === 1) { if (V.gyro) toggleGyro(); start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; last = { x: e.clientX, y: e.clientY, t: performance.now() }; vel = { x: 0, y: 0 }; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: V.fovH }; if (start) start.moved = true; }
+  });
+  c.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch0) {
+      const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      V.fovH = clamp(pinch0.fov * pinch0.d / Math.max(d, 1), 40, 120); resizeViewer(); return;
+    }
+    if (pts.size === 1 && last) {
+      const now = performance.now(), dx = e.clientX - last.x, dy = e.clientY - last.y, dt = Math.max(now - last.t, 1);
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) start.moved = true;
+      V.yaw += dx * rpp(); V.pitch = clamp(V.pitch + dy * rpp(), -V.maxPitch, V.maxPitch);
+      vel = { x: dx / dt, y: dy / dt }; last = { x: e.clientX, y: e.clientY, t: now };
+    }
+  });
+  const end = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size === 1) { const p = [...pts.values()][0]; last = { x: p.x, y: p.y, t: performance.now() }; pinch0 = null; return; }
+    if (pts.size) return;
+    pinch0 = null;
+    if (start && !start.moved && performance.now() - start.t < 400) {
+      // Tippen: mittleres Bild → Vollbild, anderes Bild → dorthin drehen
+      const r = c.getBoundingClientRect();
+      const ray = new THREE.Raycaster(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1 }, V.camera);
+      const hits = ray.intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
+      if (hits.length) { const i = hits[0].object.userData.i; if (i === V.focused) openDetail(V.nodes[i]); else snapTo(i); }
+    } else if (start) {
+      // Loslassen: mit Schwung zum nächsten Bild einrasten
+      const k = 180 * rpp();
+      const y = V.yaw + vel.x * k, p = clamp(V.pitch + vel.y * k, -V.maxPitch, V.maxPitch);
+      snapTo(nearestTo(tDir(y, p)));
+    }
+    start = null; last = null;
+  };
+  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+  c.addEventListener('wheel', e => { e.preventDefault(); V.fovH = clamp(V.fovH * Math.exp(e.deltaY * 0.001), 40, 120); resizeViewer(); }, { passive: false });
+}
+const step = d => {
+  if (!V.nodes.length) return;
+  const order = V.nodes.slice().sort((a, b) => a.e.index - b.e.index); const k = order.findIndex(n => n.i === V.focused);
+  snapTo(order[(k + d + order.length) % order.length].i);
+};
+$('vprev').onclick = () => step(-1); $('vnext').onclick = () => step(1);
+$('vfull').onclick = () => V.focused >= 0 && openDetail(V.nodes[V.focused]);
+$('vgyro').onclick = toggleGyro;
+$('vclose').onclick = () => { closeViewer(); $('viewer').classList.remove('on'); $('scan').classList.add('on'); };
+addEventListener('keydown', e => {
+  if ($('detail').classList.contains('on')) { if (e.key === 'Escape') $('dclose').click(); return; }
+  if (!V.on) return;
+  if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape') $('vclose').click(); else if (e.key === 'Enter') $('vfull').click();
+});
+
+// ---------------- Vollbild mit Zoom ----------------
+const Dt = { url: null, n: null, s: 1, x: 0, y: 0, base: 1, iw: 0, ih: 0 };
+async function openDetail(n) {
+  const b = await DB.getImage(V.scan.id + '/' + n.e.file); if (!b) return;
+  if (Dt.url) URL.revokeObjectURL(Dt.url);
+  Dt.url = URL.createObjectURL(b); Dt.n = n; Dt.blob = b;
+  const img = $('dimg');
+  img.onload = () => { Dt.iw = img.naturalWidth; Dt.ih = img.naturalHeight; img.style.width = Dt.iw + 'px'; img.style.height = Dt.ih + 'px'; fitDetail(); };
+  img.src = Dt.url;
+  const d = n.e.date ? new Date(n.e.date).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'medium' }) : '';
+  $('dinfo').innerHTML = '<b style="display:block;font-size:16px"></b><span></span>';
+  $('dinfo').querySelector('b').textContent = `Bild ${n.e.index + 1} · ${dirText(n.e)}`;
+  $('dinfo').querySelector('span').textContent = d;
+  $('detail').classList.add('on');
+}
+function fitDetail() {
+  const W = innerWidth, H = innerHeight; Dt.base = Math.min(W / Dt.iw, H / Dt.ih); Dt.s = Dt.base;
+  Dt.x = (W - Dt.iw * Dt.s) / 2; Dt.y = (H - Dt.ih * Dt.s) / 2; applyDetail();
+}
+function applyDetail() {
+  const W = innerWidth, H = innerHeight, w = Dt.iw * Dt.s, h = Dt.ih * Dt.s;
+  Dt.x = w <= W ? (W - w) / 2 : clamp(Dt.x, W - w, 0); Dt.y = h <= H ? (H - h) / 2 : clamp(Dt.y, H - h, 0);
+  $('dimg').style.transform = `translate(${Dt.x}px,${Dt.y}px) scale(${Dt.s})`;
+}
+function zoomAt(px, py, s) {
+  s = clamp(s, Dt.base, Dt.base * 8);
+  Dt.x = px - (px - Dt.x) * s / Dt.s; Dt.y = py - (py - Dt.y) * s / Dt.s; Dt.s = s; applyDetail();
+}
+{
+  const w = $('dwrap'), pts = new Map(); let p0 = null, lastTap = 0;
+  w.addEventListener('pointerdown', e => {
+    w.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; p0 = { d: Math.hypot(a.x - b.x, a.y - b.y), s: Dt.s }; }
+    if (pts.size === 1) {
+      const now = performance.now();
+      if (now - lastTap < 300) zoomAt(e.clientX, e.clientY, Dt.s > Dt.base * 1.05 ? Dt.base : Dt.base * 2.5);
+      lastTap = now;
+    }
+  });
+  w.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && p0) {
+      const [a, b] = [...pts.values()];
+      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, p0.s * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(p0.d, 1));
+    } else if (pts.size === 1) { Dt.x += e.clientX - prev.x; Dt.y += e.clientY - prev.y; applyDetail(); }
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) p0 = null; };
+  w.addEventListener('pointerup', up); w.addEventListener('pointercancel', up);
+  w.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Dt.s * Math.exp(-e.deltaY * 0.002)); }, { passive: false });
+  addEventListener('resize', () => $('detail').classList.contains('on') && Dt.iw && fitDetail());
+}
+$('dclose').onclick = () => $('detail').classList.remove('on');
+$('dshare').onclick = async () => {
+  const f = new File([Dt.blob], Dt.n.e.file, { type: 'image/jpeg' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] });
+    else { const a = document.createElement('a'); a.href = Dt.url; a.download = Dt.n.e.file; document.body.appendChild(a); a.click(); a.remove(); }
+  } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen fehlgeschlagen'); }
+};
+
+// Los
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('starterr').textContent = 'Dieser Browser bietet keinen Kamerazugriff (oder die Seite ist nicht über https:// geöffnet).';
+requestAnimationFrame(tick);
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
+</body>
+</html>
