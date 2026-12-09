@@ -726,7 +726,9 @@ async function openViewer(scan) {
     const yaw = e.yaw * D2R, pitch = e.pitch * D2R, roll = e.roll * D2R;
     const holder = new THREE.Object3D();
     holder.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
-    const mat = new THREE.MeshBasicMaterial({ color: 0x262626, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    // transparent: true, damit Foto und Rahmen im selben Durchgang nach renderOrder gezeichnet werden
+    // (sonst landet der halbtransparente weiße Rahmen immer über dem Foto)
+    const mat = new THREE.MeshBasicMaterial({ color: 0x262626, transparent: true, opacity: 1, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
     plane.scale.set(1, 1, 1); plane.position.z = -V.radius; plane.userData.i = i;
     const fmat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
