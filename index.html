@@ -127,6 +127,9 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 #dimg{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;will-change:transform}
 #toast{position:fixed;left:50%;bottom:calc(var(--sb) + 110px);transform:translateX(-50%);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .3s;z-index:70;pointer-events:none;max-width:calc(100% - 40px);text-align:center}
 #toast.on{opacity:1}
+#paused{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:18px;padding:18px 22px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;width:min(300px,calc(100% - 40px))}
+#paused b{font-size:17px}#paused span{font-size:14px;color:#d1d1d6}
+#paused i{font-style:normal;margin-top:8px;background:var(--or);border-radius:18px;padding:8px 16px;font-weight:600}
 </style>
 </head>
 <body>
@@ -136,6 +139,7 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
   <video id="video" playsinline muted autoplay></video>
   <canvas id="overlay"></canvas>
   <div id="flash"></div>
+  <button id="paused" class="glass" hidden><b>Kamera pausiert</b><span>Um Akku zu sparen, wurde die Kamera ausgeschaltet.</span><i>Fortsetzen</i></button>
   <div id="hud">
     <div id="top" class="glass">
       <div id="prog" hidden><div id="count">0 / 0</div><div id="bar"><i></i></div></div>
@@ -451,8 +455,33 @@ async function startCamera() {
   video.srcObject = stream;
   await video.play().catch(() => {});
   await new Promise(r => video.videoWidth ? r() : video.addEventListener('loadedmetadata', r, { once: true }));
+  camStarted = true; lastActivity = performance.now();
+  $('paused').hidden = true;
+  try { audioCtx && audioCtx.resume(); } catch {}
   fillCameras();
 }
+// Kamera nur laufen lassen, wenn sie gebraucht wird (Akku)
+let camStarted = false, lastActivity = 0, resuming = null;
+const IDLE_MS = 45000, SCAN_IDLE_MS = 120000;
+const camLive = () => !!(stream && stream.getVideoTracks().some(t => t.readyState === 'live'));
+function stopCamera(showOverlay) {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null;
+  releaseWakeLock();
+  try { audioCtx && audioCtx.suspend(); } catch {}
+  $('paused').hidden = !showOverlay || !camStarted;
+}
+function resumeCamera() {
+  if (!camStarted) return Promise.resolve(false);
+  if (camLive()) { lastActivity = performance.now(); return Promise.resolve(true); }
+  if (resuming) return resuming;
+  resuming = startCamera().then(() => { if (S.phase === 'scanning') requestWakeLock(); return true; })
+    .catch(() => { stopCamera(true); return false; })
+    .finally(() => { resuming = null; });
+  return resuming;
+}
+$('paused').onclick = () => resumeCamera();
+addEventListener('pointerdown', () => { lastActivity = performance.now(); }, true);
 async function fillCameras() {
   try {
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
@@ -523,6 +552,7 @@ async function armNext(roomId) {
 }
 
 async function startScan() {
+  if (!(await resumeCamera())) return;
   if (!orient || performance.now() - orientTime > 1000) { setHint('Keine Bewegungsdaten – bewege das Handy kurz.'); return; }
   const pose = poseOf(orient);
   S.startYaw = pose.yaw;
@@ -569,6 +599,7 @@ async function undoLast() {
   await DB.delImage(S.scan.id + '/' + file);
   await DB.putScan(S.scan);
   if (S.phase === 'finished') { S.phase = 'scanning'; requestWakeLock(); }
+  resumeCamera();
   S.activeID = null;
   renderBottom();
 }
@@ -577,7 +608,7 @@ const fileName = id => 'Bild_' + String(id + 1).padStart(3, '0') + '.jpg';
 async function capture(id) {
   if (S.capturing) return;
   const target = S.targets.find(t => t.id === id); if (!target || !orient) return;
-  S.capturing = true; S.holdStart = null; S.holdProgress = 0;
+  S.capturing = true; S.holdStart = null; S.holdProgress = 0; lastActivity = performance.now();
   const pose = poseOf(orient);
   const f = $('flash'); f.style.opacity = .6; setTimeout(() => f.style.opacity = 0, 120);
   beep();
@@ -619,7 +650,10 @@ function beep() {
 let wakeLock = null;
 async function requestWakeLock() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch {} }
 function releaseWakeLock() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.phase === 'scanning') requestWakeLock(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (camStarted) stopCamera(true); return; }
+  if ($('scan').classList.contains('on')) resumeCamera();
+});
 
 // ---------------- Pro Frame: Ausrichtung prüfen und zeichnen ----------------
 function tick(now) {
@@ -629,6 +663,9 @@ function tick(now) {
   if (overlay.width !== Math.round(W * dpr) || overlay.height !== Math.round(H * dpr)) { overlay.width = Math.round(W * dpr); overlay.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
+  if (camStarted && !stream) { if (!resuming) setHint('Kamera pausiert – tippe auf „Fortsetzen“.'); return; }
+  // nach längerer Untätigkeit Kamera abschalten
+  if (camStarted && stream && !S.capturing && now - lastActivity > (S.phase === 'scanning' ? SCAN_IDLE_MS : IDLE_MS)) { stopCamera(true); return; }
   if (!orient || !video.videoWidth) return;
   if (now - orientTime > 1500) { setHint('Keine Bewegungsdaten vom Gerät.'); return; }
 
@@ -648,6 +685,7 @@ function tick(now) {
   const t = now / 1000;
   if (S.lastFwd && t > S.lastT) S.speed = S.speed * 0.8 + angDeg(S.lastFwd, pose.fwd) / (t - S.lastT) * 0.2;
   S.lastFwd = pose.fwd; S.lastT = t;
+  if (S.speed > 3) lastActivity = now;   // wer das Handy bewegt, scannt noch
 
   // nächster offener Marker
   let bestID = null, best = Infinity; const angles = {};
@@ -945,6 +983,7 @@ async function openViewer(scan, view) {
   V.poses = computePoses(V.room);
   const cur = V.room.find(s => s.id === scan.id) || V.room[0];
   $('scan').classList.remove('on'); $('viewer').classList.add('on');
+  stopCamera(false);
   ensureRenderer();
   V.gyro = false; $('vgyro').classList.remove('active'); V.fovH = 90;
   buildScene(cur, view);
@@ -1023,6 +1062,7 @@ function clearScene() {
 function closeViewer() {
   clearScene(); V.on = false; endMode();
   $('viewer').classList.remove('on'); $('scan').classList.add('on');
+  resumeCamera();
 }
 
 // --- Bodenkreise: andere Standpunkte (antippbar) und eigene Markierungen ---
