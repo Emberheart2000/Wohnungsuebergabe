@@ -65,6 +65,16 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:51px;height:3
 input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:left .2s}
 input[type=checkbox]:checked{background:var(--gr)}input[type=checkbox]:checked::after{left:22px}
 select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;border:0;border-radius:8px;padding:10px}
+/* Übersicht */
+#home{background:#000}
+.hwrap{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--st) + 16px) 16px calc(var(--sb) + 110px)}
+.hwrap h1{font-size:34px;margin:10px 4px 16px}
+#list{background:#1c1c1e;border-radius:16px;padding:0 14px}
+#list .room:last-child{border:0}
+#list .empty{padding:48px 10px}
+.hwrap .foot{margin-top:14px}
+.hbar{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(var(--sb) + 16px);background:linear-gradient(rgba(0,0,0,0),#000 45%);display:flex}
+#startback{color:#aaa;font-size:15px;padding:8px}
 /* Library */
 .room{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #3a3a3c}
 .room img,.room .ph{width:56px;height:72px;border-radius:8px;object-fit:cover;background:#3a3a3c;flex:none}
@@ -134,8 +144,18 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 </head>
 <body>
 
+<!-- ============ ÜBERSICHT ============ -->
+<section id="home" class="screen on">
+  <div class="hwrap">
+    <h1>Räume</h1>
+    <div id="list"><div class="empty">Lade …</div></div>
+    <p class="foot">Tippe auf A, B … um einen Standpunkt anzusehen. Mit + nimmst du im selben Raum einen weiteren Standpunkt auf. ZIP: alle Fotos, metadata.json je Standpunkt und raum.json mit der Lage der Standpunkte.</p>
+  </div>
+  <div class="hbar"><button class="pill orange" id="hnew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Neuer Raum</button></div>
+</section>
+
 <!-- ============ SCAN ============ -->
-<section id="scan" class="screen on">
+<section id="scan" class="screen">
   <video id="video" playsinline muted autoplay></video>
   <canvas id="overlay"></canvas>
   <div id="flash"></div>
@@ -147,11 +167,12 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
     </div>
     <div id="bot"></div>
   </div>
-  <div id="start">
+  <div id="start" hidden>
     <h1>RaumScan</h1>
     <p>Marker auf einer Kugel um dich herum. Richte das Fadenkreuz auf den orangen Marker, halte kurz still, und das Foto wird automatisch ausgelöst.</p>
     <button class="pill orange" id="go">Kamera &amp; Bewegungssensoren freigeben</button>
     <p id="starterr" style="color:#ff6b5e"></p>
+    <button id="startback">Zurück zur Übersicht</button>
   </div>
 </section>
 
@@ -214,12 +235,6 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
   <p class="foot">Der Browser kennt das Sichtfeld nicht, daher wird es hier eingestellt. So prüfst du es: Richte das Fadenkreuz auf eine Ecke im Raum und dreh das Handy langsam. Wenn die Marker mit dem Raum mitwandern, stimmt der Wert. Laufen sie schneller als das Bild, verringerst du den Wert. Laufen sie langsamer, erhöhst du ihn. Hauptkamera (1×): ungefähr 60–66°. <span id="res"></span></p>
 </div></div>
 
-<div class="sheet" id="library"><div class="panel">
-  <h2>Räume <button data-close>Fertig</button></h2>
-  <div id="list"></div>
-  <p class="foot" style="margin-top:14px">Tippe auf A, B … um einen Standpunkt anzusehen. Mit + nimmst du im selben Raum einen weiteren Standpunkt auf. ZIP: alle Fotos, metadata.json je Standpunkt und raum.json mit der Lage der Standpunkte.</p>
-</div></div>
-
 <div class="sheet" id="linksheet"><div class="panel">
   <h2>Standpunkte <button data-close>Fertig</button></h2>
   <div id="linkbody"></div>
@@ -250,6 +265,7 @@ const ICON = {
   pen: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   close: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  back: '<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   cam: '<svg class="i" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><circle cx="12" cy="12" r="3"/></svg>'
 };
 
@@ -517,13 +533,13 @@ function renderBottom() {
   $('bar').firstElementChild.style.width = (S.targets.length ? 100 * c / S.targets.length : 0) + '%';
   if (S.phase === 'idle') {
     const armed = S.next ? `<div class="armed glass"><span>Nächster Scan: <b>Standpunkt ${esc(S.next.label)}</b> in „${esc(S.next.title)}“</span><button id="bdisarm" aria-label="Abbrechen">${ICON.close}</button></div>` : '';
-    b.innerHTML = `${armed}<div class="row"><button class="circle glass" id="bset" aria-label="Einstellungen">${ICON.gear}</button>
-      <button class="circle glass" id="blib" aria-label="Räume">${ICON.stack}</button>
+    b.innerHTML = `${armed}<div class="row"><button class="circle glass" id="bhome" aria-label="Übersicht">${ICON.back}</button>
+      <button class="circle glass" id="bset" aria-label="Einstellungen">${ICON.gear}</button>
       <button class="pill orange" id="bstart">${ICON.cam} ${S.next ? 'Standpunkt ' + esc(S.next.label) + ' scannen' : 'Scan starten'}</button></div>`;
     $('bset').onclick = () => openSheet('settings');
-    $('blib').onclick = openLibrary;
+    $('bhome').onclick = goHome;
     $('bstart').onclick = startScan;
-    if (S.next) $('bdisarm').onclick = () => { S.next = null; renderBottom(); };
+    if (S.next) $('bdisarm').onclick = goHome;
   } else if (S.phase === 'scanning') {
     b.innerHTML = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bundo" aria-label="Rückgängig" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
       <button id="shutter" aria-label="Auslösen" disabled><i></i></button>
@@ -537,11 +553,11 @@ function renderBottom() {
       <button class="pill orange" id="bmore" ${c ? '' : 'disabled'}>${ICON.plus} Weiterer Standpunkt im Raum</button>
       <div class="row"><button class="circle glass" id="bundo2" aria-label="Letztes Foto wiederholen" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
       <button class="pill glass" id="bshare" ${c ? '' : 'disabled'}>${ICON.share} Teilen</button>
-      <button class="pill glass" id="bnew">Neuer Raum</button></div></div>`;
+      <button class="pill glass" id="bnew">Zur Übersicht</button></div></div>`;
     $('bview').onclick = async () => openViewer(await DB.getScan(S.scan.id));
     $('bmore').onclick = async () => { await armNext(S.scan.roomId); reset(); };
     $('bshare').onclick = async () => shareRoom(await roomScans(S.scan.roomId));
-    $('bnew').onclick = () => { S.next = null; reset(); };
+    $('bnew').onclick = goHome;
     $('bundo2').onclick = undoLast;
   }
 }
@@ -766,23 +782,53 @@ function drawArrow(cx, cy, ang) {
 }
 
 // ---------------- Start (Berechtigungen brauchen eine Berührung) ----------------
-$('go').onclick = async () => {
-  $('starterr').textContent = '';
-  if (!window.isSecureContext) { $('starterr').textContent = 'Die Seite muss über https:// geöffnet werden, sonst gibt der Browser Kamera und Sensoren nicht frei.'; return; }
+async function requestOrient() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    const p = await DeviceOrientationEvent.requestPermission();
+    if (p !== 'granted') throw new Error('Bewegungssensoren wurden nicht freigegeben. Seite neu laden und „Erlauben“ wählen.');
+  }
+  window.addEventListener('deviceorientation', onOrient);
+}
+let permitted = false;
+async function permit() {
+  if (permitted) return resumeCamera();
+  $('starterr').textContent = ''; $('start').hidden = false;
+  if (!window.isSecureContext) { $('starterr').textContent = 'Die Seite muss über https:// geöffnet werden, sonst gibt der Browser Kamera und Sensoren nicht frei.'; return false; }
   try {
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      const p = await DeviceOrientationEvent.requestPermission();
-      if (p !== 'granted') throw new Error('Bewegungssensoren wurden nicht freigegeben. Seite neu laden und „Erlauben“ wählen.');
-    }
-    window.addEventListener('deviceorientation', onOrient);
-    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {}
+    await requestOrient();
+    try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {}
     await startCamera();
-    $('start').remove();
-    renderBottom();
+    if (!$('scan').classList.contains('on')) { stopCamera(false); }   // inzwischen zur Übersicht zurück
+    permitted = true; $('start').hidden = true;
+    return true;
   } catch (e) {
     $('starterr').textContent = (e && e.name === 'NotAllowedError') ? 'Kamerazugriff verweigert. In Safari: aA › Website-Einstellungen › Kamera › Erlauben.' : (e.message || String(e));
+    return false;
   }
-};
+}
+$('go').onclick = permit;
+$('startback').onclick = () => goHome();
+
+// ---------------- Bildschirme ----------------
+function show(id) { for (const s of ['home', 'scan', 'viewer']) $(s).classList.toggle('on', s === id); }
+// Scan-Ansicht öffnen: roomId = weiterer Standpunkt in diesem Raum, sonst neuer Raum
+async function goScan(roomId) {
+  const perm = permit();          // sofort, solange die Berührung noch „frisch“ ist (iOS)
+  S.next = null;
+  show('scan');
+  reset();
+  if (roomId) { await armNext(roomId); renderBottom(); }
+  await perm;
+}
+function goHome() {
+  stopCamera(false);
+  S.next = null;
+  if (S.phase !== 'idle') reset();
+  closeSheet('settings');
+  show('home');
+  renderHome();
+}
+$('hnew').onclick = () => goScan(null);
 
 // ---------------- Einstellungen ----------------
 function openSheet(id) { $(id).classList.add('on'); }
@@ -823,14 +869,17 @@ function dlg(text, { ok = 'OK', cancel = 'Abbrechen', danger = false, input = nu
 }
 
 // ---------------- Bibliothek (nach Räumen) ----------------
-async function openLibrary() {
-  openSheet('library');
-  const list = $('list'); list.innerHTML = '<div class="empty">Lade …</div>';
+let homeToken = null, homeURLs = [];
+async function renderHome() {
+  const tok = homeToken = {};
+  const list = $('list');
   const rooms = [...(await allRooms()).values()].sort((a, b) => {
     const la = a.reduce((m, s) => s.created > m ? s.created : m, ''), lb = b.reduce((m, s) => s.created > m ? s.created : m, '');
     return lb.localeCompare(la);
   });
-  if (!rooms.length) { list.innerHTML = '<div class="empty">Noch keine Scans vorhanden.</div>'; return; }
+  if (homeToken !== tok) return;
+  homeURLs.forEach(u => URL.revokeObjectURL(u)); homeURLs = [];
+  if (!rooms.length) { list.innerHTML = '<div class="empty">Noch keine Räume gescannt.<br>Tippe unten auf „Neuer Raum“.</div>'; return; }
   list.textContent = '';
   for (const room of rooms) {
     const photos = room.reduce((n, s) => n + s.images.length, 0);
@@ -842,28 +891,27 @@ async function openLibrary() {
     row.querySelector('small').textContent = `${room.length} ${room.length === 1 ? 'Standpunkt' : 'Standpunkte'} · ${photos} ${photos === 1 ? 'Foto' : 'Fotos'}`;
     row.addEventListener('click', async e => {
       const btn = e.target.closest('button');
-      if (!btn) { closeSheet('library'); openViewer(room[0]); return; }
-      if (btn.dataset.open) { closeSheet('library'); openViewer(room.find(s => s.id === btn.dataset.open)); return; }
+      if (!btn) { openViewer(room[0]); return; }
+      if (btn.dataset.open) { openViewer(room.find(s => s.id === btn.dataset.open)); return; }
       const act = btn.dataset.a;
-      if (act === 'add') {
-        await armNext(room[0].roomId); closeSheet('library');
-        if ($('viewer').classList.contains('on')) $('vclose').click();
-        if (S.phase !== 'scanning') reset(); else toast('Erst den laufenden Scan mit „Fertig“ abschließen.');
-      } else if (act === 'ren') {
+      if (act === 'add') goScan(room[0].roomId);
+      else if (act === 'ren') {
         const name = await dlg('Name des Raums', { ok: 'Sichern', input: roomTitle(room) });
-        if (name) { for (const s of room) { s.roomName = name; await DB.putScan(s); } openLibrary(); }
+        if (name) { for (const s of room) { s.roomName = name; await DB.putScan(s); } renderHome(); }
       } else if (act === 'share') shareRoom(room);
       else if (act === 'zip') downloadZip(room);
       else if (act === 'del') {
         if (await dlg(`„${roomTitle(room)}“ löschen? Alle ${photos} Fotos werden aus dem Browser entfernt.`, { ok: 'Löschen', danger: true })) {
           for (const s of room) await DB.delScan(s);
-          openLibrary();
+          renderHome();
         }
       }
     });
     list.appendChild(row);
     DB.getImage(room[0].id + '/' + room[0].images[0].file).then(async b => {
       if (!b) return; const url = await thumbURL(b, 200);
+      if (homeToken !== tok) { URL.revokeObjectURL(url); return; }
+      homeURLs.push(url);
       const img = document.createElement('img'); img.src = url; row.querySelector('.ph').replaceWith(img);
     }).catch(() => {});
   }
@@ -982,7 +1030,8 @@ async function openViewer(scan, view) {
   if (!V.room.length) return;
   V.poses = computePoses(V.room);
   const cur = V.room.find(s => s.id === scan.id) || V.room[0];
-  $('scan').classList.remove('on'); $('viewer').classList.add('on');
+  if (!$('viewer').classList.contains('on')) V.from = $('scan').classList.contains('on') ? 'scan' : 'home';
+  show('viewer');
   stopCamera(false);
   ensureRenderer();
   V.gyro = false; $('vgyro').classList.remove('active'); V.fovH = 90;
@@ -1061,8 +1110,9 @@ function clearScene() {
 }
 function closeViewer() {
   clearScene(); V.on = false; endMode();
-  $('viewer').classList.remove('on'); $('scan').classList.add('on');
-  resumeCamera();
+  $('detail').classList.remove('on');
+  if (V.from === 'scan') { show('scan'); resumeCamera(); }
+  else { show('home'); renderHome(); }
 }
 
 // --- Bodenkreise: andere Standpunkte (antippbar) und eigene Markierungen ---
@@ -1210,7 +1260,12 @@ function viewDir() {
 }
 function syncFromCamera() { const d = viewDir(); V.yaw = d.yaw; V.pitch = d.pitch; }
 function toggleGyro() {
-  if (!V.gyro && !orient) { toast('Keine Bewegungsdaten verfügbar'); return; }
+  if (!V.gyro && !orient) {
+    // Kugelansicht direkt aus der Übersicht: Sensoren erst jetzt anfragen
+    requestOrient().then(() => sleep(400)).then(() => { if (orient) toggleGyro(); else toast('Keine Bewegungsdaten verfügbar'); })
+      .catch(() => toast('Keine Bewegungsdaten verfügbar'));
+    return;
+  }
   V.gyro = !V.gyro; V.anim = null;
   $('vgyro').classList.toggle('active', V.gyro);
   if (V.gyro) {
@@ -1361,7 +1416,7 @@ function openLink() {
   if (!others.length) {
     body.innerHTML = `<p class="foot" style="margin-top:0">Dieser Raum hat bisher nur einen Standpunkt. Stell dich an eine zweite Stelle im Raum und nimm sie auf. Danach kannst du hier zwischen beiden wechseln.</p>
       <button class="pill orange" id="laddsp" style="width:100%">${ICON.plus} Standpunkt ${esc(nextLabel(V.room))} aufnehmen</button>`;
-    $('laddsp').onclick = async () => { await armNext(cur.roomId); closeSheet('linksheet'); closeViewer(); };
+    $('laddsp').onclick = () => { closeSheet('linksheet'); clearScene(); V.on = false; endMode(); goScan(cur.roomId); };
     openSheet('linksheet'); return;
   }
   const has = name => cur.refs.some(r => r.name === name);
@@ -1571,6 +1626,7 @@ $('dshare').onclick = async () => {
 // Los
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('starterr').textContent = 'Dieser Browser bietet keinen Kamerazugriff (oder die Seite ist nicht über https:// geöffnet).';
 requestAnimationFrame(tick);
+renderHome();
 // Testzugang (nur für automatische Tests)
 window.__rs = { computePoses, solvePair, pairsOf, floorPt, openViewer, switchTo, V, DB };
 }
