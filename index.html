@@ -66,9 +66,8 @@ input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:
 input[type=checkbox]:checked{background:var(--gr)}input[type=checkbox]:checked::after{left:22px}
 select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;border:0;border-radius:8px;padding:10px}
 /* Library */
-.room{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid #3a3a3c}
-.room .strip{display:block;width:100%;height:64px;border-radius:8px;object-fit:cover;background:#3a3a3c}
-.room b.unnamed{color:#aeaeb2;font-weight:600}
+.room{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #3a3a3c}
+.room img,.room .ph{width:56px;height:72px;border-radius:8px;object-fit:cover;background:#3a3a3c;flex:none}
 .room .body{flex:1;min-width:0}
 .room b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.room small{color:#8e8e93}
 .room .line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
@@ -94,12 +93,7 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 .vtop,.vbot{position:absolute;left:0;right:0;display:flex;gap:10px;align-items:center;padding:0 14px}
 .vtop{top:calc(var(--st) + 12px)}.vbot{bottom:calc(var(--sb) + 16px);justify-content:center}
 #vinfo{flex:1;text-align:center;border-radius:14px;padding:8px 10px;font-size:14px;min-width:0}
-#vinfo b,#vinfo span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#vinfo b{font-size:16px}
-#dlgsug{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 14px 16px}
-#dlgsug button{height:34px;padding:0 12px;border-radius:17px;background:#3a3a3c;font-size:14px;font-weight:600}
-#dlgsug button.top{background:var(--or)}
-#dlgnote{color:#8e8e93;font-size:13px;margin:-6px 18px 12px;min-height:18px}
+#vinfo b{display:block;font-size:16px}
 .circle.active{background:var(--or)}
 #seg{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--st) + 80px);display:flex;gap:4px;padding:4px;border-radius:22px;max-width:calc(100% - 28px);overflow-x:auto}
 #seg button{min-width:52px;height:38px;border-radius:19px;font-weight:700;padding:0 12px;position:relative;flex:none}
@@ -199,9 +193,7 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
     <div class="tg"><span>Boden (Nadir) fotografieren</span><input type="checkbox" id="nadir"></div>
     <div class="tg"><span>Automatisch auslösen</span><input type="checkbox" id="auto"></div>
     <div class="tg"><span>Auslöseton</span><input type="checkbox" id="sound"></div>
-    <div class="tg"><span>Raumtyp automatisch vorschlagen</span><input type="checkbox" id="detect"></div>
   </div>
-  <p class="foot">Die Erkennung läuft im Browser, die Fotos verlassen das Handy nicht. Beim ersten Mal wird ein Erkennungsmodell geladen (rund 150 MB, am besten im WLAN), danach bleibt es im Browser gespeichert.</p>
   <p class="foot">Die Bilder bleiben in diesem Browser gespeichert. Über die Scan-Liste kannst du sie als ZIP sichern oder teilen (dort auch „Bild sichern“ für die Fotos-App).</p>
   <div class="grp"><div>
     <div>Kamerahöhe beim Scannen: <b id="camhv">1,50 m</b></div>
@@ -229,7 +221,7 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
   <div id="linkbody"></div>
 </div></div>
 
-<div id="dlg"><div><p id="dlgt"></p><div id="dlgnote" hidden></div><input id="dlgin" hidden maxlength="60"><div id="dlgsug" hidden></div><div class="b"><button id="dlgno">Abbrechen</button><button id="dlgyes">OK</button></div></div></div>
+<div id="dlg"><div><p id="dlgt"></p><input id="dlgin" hidden maxlength="60"><div class="b"><button id="dlgno">Abbrechen</button><button id="dlgyes">OK</button></div></div></div>
 <div id="toast" class="glass"></div>
 <div id="rot"><div><b>Bitte Hochformat verwenden</b><br><span style="color:#aaa">RaumScan funktioniert nur, wenn du das Handy hochkant hältst.</span></div></div>
 
@@ -258,7 +250,7 @@ const ICON = {
 };
 
 // ---------------- Einstellungen ----------------
-const settings = Object.assign({ overlap: 0.3, nadir: true, auto: true, sound: true, detect: true, fov: 63, cam: '', camHeight: 1.5 },
+const settings = Object.assign({ overlap: 0.3, nadir: true, auto: true, sound: true, fov: 63, cam: '', camHeight: 1.5 },
   (() => { try { return JSON.parse(localStorage.getItem('raumscan.settings')) || {}; } catch { return {}; } })());
 const saveSettings = () => { try { localStorage.setItem('raumscan.settings', JSON.stringify(settings)); } catch {} };
 
@@ -303,7 +295,6 @@ const DB = (() => {
       await tx(['scans', 'images'], 'readwrite', t => {
         t.objectStore('scans').delete(s.id);
         for (const e of s.images) t.objectStore('images').delete(s.id + '/' + e.file);
-        t.objectStore('images').delete(s.id + '/_strip');
       });
     }
   };
@@ -328,101 +319,6 @@ async function allRooms() {
   return m;
 }
 async function roomScans(roomId) { return (await allRooms()).get(roomId) || []; }
-// Raumnamen: Schnellauswahl, doppelte Namen bekommen eine Nummer ("Bad 2")
-const ROOM_TYPES = ['Wohnzimmer', 'Küche', 'Schlafzimmer', 'Bad', 'Flur', 'Arbeitszimmer', 'Kinderzimmer', 'Esszimmer', 'Gäste-WC', 'Abstellraum', 'Keller', 'Balkon'];
-async function askRoomName(roomId, current, scan) {
-  const rooms = await allRooms();
-  const used = new Set([...rooms.entries()].filter(([id]) => id !== roomId).map(([, l]) => roomTitle(l)));
-  const open = dlg('Wie heißt dieser Raum?', { ok: 'Sichern', cancel: 'Später', input: current || '', placeholder: 'z. B. Küche', suggest: ROOM_TYPES });
-  if (scan && !current && settings.detect) suggestInDialog(scan, dlg.seq);
-  const name = await open;
-  if (!name) return null;
-  let n = name, i = 2; while (used.has(n)) n = name + ' ' + i++;
-  return n;
-}
-// ---- Raumtyp-Erkennung (CLIP, läuft lokal im Browser über Transformers.js) ----
-// Einstöckige Wohnungen: kein Keller. Beschreibungen auf Englisch, weil CLIP darauf trainiert ist.
-const ROOM_PROMPTS = {
-  'Wohnzimmer': 'a living room with a sofa', 'Küche': 'a kitchen', 'Schlafzimmer': 'a bedroom with a bed',
-  'Bad': 'a bathroom with a shower or bathtub', 'Gäste-WC': 'a small toilet room', 'Flur': 'a hallway or entrance area with doors',
-  'Arbeitszimmer': 'a home office with a desk and computer', 'Kinderzimmer': "a child's room with toys", 'Esszimmer': 'a dining room with a dining table',
-  'Abstellraum': 'a small storage room with shelves', 'Balkon': 'a balcony outdoors'
-};
-let clipP = null, clipProgress = null;
-function loadClip() {
-  if (!clipP) {
-    clipP = (async () => {
-      const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
-      T.env.allowLocalModels = false;
-      const files = {};
-      return T.pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', {
-        progress_callback: p => {
-          if (p.status !== 'progress' || !p.total) return;
-          files[p.file] = [p.loaded, p.total];
-          let a = 0, b = 0; for (const [l, t] of Object.values(files)) { a += l; b += t; }
-          if (clipProgress) clipProgress(a / b);
-        }
-      });
-    })();
-    clipP.catch(() => { clipP = null; });   // beim nächsten Mal neu versuchen
-  }
-  return clipP;
-}
-// Bis zu 6 Fotos aus Augenhöhe und leicht darunter, gleichmäßig verteilt
-function guessImages(s) {
-  const pitchOf = e => e.targetPitch != null ? e.targetPitch : e.pitch;
-  const pool = s.images.filter(e => pitchOf(e) <= 5 && pitchOf(e) > -50);
-  const src = pool.length ? pool : s.images, k = Math.min(6, src.length);
-  return Array.from({ length: k }, (_, i) => src[Math.floor(i * src.length / k)]);
-}
-async function guessRoom(s, say) {
-  say('Erkennung wird geladen …');
-  clipProgress = f => say(`Erkennungsmodell wird geladen … ${Math.round(f * 100)} %`);
-  let clf; try { clf = await loadClip(); } finally { clipProgress = null; }
-  const names = Object.keys(ROOM_PROMPTS), labels = names.map(n => ROOM_PROMPTS[n]);
-  const sum = names.map(() => 0); let cnt = 0;
-  const imgs = guessImages(s);
-  for (const e of imgs) {
-    say(`Raum wird erkannt … ${cnt + 1}/${imgs.length}`);
-    const b = await DB.getImage(s.id + '/' + e.file); if (!b) continue;
-    const c = await scaled(b, 448);
-    const small = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
-    const url = URL.createObjectURL(small);
-    try {
-      const res = await clf(url, labels, { hypothesis_template: 'a photo of {}.' });
-      for (const r of res) sum[labels.indexOf(r.label)] += r.score;
-      cnt++;
-    } finally { URL.revokeObjectURL(url); }
-  }
-  if (!cnt) return null;
-  return names.map((n, i) => ({ name: n, score: sum[i] / cnt })).sort((a, b) => b.score - a.score);
-}
-async function suggestInDialog(scan, seq) {
-  const live = () => dlg.seq === seq && $('dlg').classList.contains('on');
-  const note = $('dlgnote');
-  const say = t => { if (live()) { note.hidden = false; note.textContent = t; } };
-  try {
-    const res = await guessRoom(scan, say);
-    if (!live()) return;
-    if (!res) { say('Keine Fotos für die Erkennung gefunden.'); return; }
-    const [a, b] = res, pct = x => Math.round(x * 100) + ' %';
-    say(`Vorschlag: ${a.name} (${pct(a.score)})` + (b && b.score > a.score * 0.5 ? ` · sonst ${b.name} (${pct(b.score)})` : ''));
-    const inp = $('dlgin'); if (!inp.value) inp.value = a.name;
-    // die drei wahrscheinlichsten nach vorn, den besten hervorheben
-    const sug = $('dlgsug'), chips = [...sug.children];
-    for (const r of res.slice(0, 3).reverse()) { const ch = chips.find(x => x.textContent === r.name); if (ch) sug.prepend(ch); }
-    const best = chips.find(x => x.textContent === a.name); if (best) best.classList.add('top');
-  } catch (e) {
-    console.warn('Raumerkennung', e);
-    say('Erkennung nicht verfügbar (keine Internetverbindung?).');
-  }
-}
-async function setRoomName(roomId, name) {
-  for (const s of await roomScans(roomId)) { s.roomName = name; await DB.putScan(s); }
-  // laufender Scan hält eine eigene Kopie, die sonst beim nächsten Speichern den Namen überschreibt
-  if (S.scan && S.scan.roomId === roomId) S.scan.roomName = name;
-  if (S.next && S.next.roomId === roomId) { S.next.roomName = name; S.next.title = name; }
-}
 function nextLabel(list) {
   const used = new Set(list.map(s => s.label));
   for (let i = 0; i < 26; i++) { const l = String.fromCharCode(65 + i); if (!used.has(l)) return l; }
@@ -657,17 +553,6 @@ function finish() {
   setHint(`Fertig! ${S.targets.filter(t => t.captured).length} Fotos gespeichert.`);
   releaseWakeLock();
   renderBottom();
-  maybeAskName();
-}
-// Nach dem ersten Standpunkt eines neuen Raums einmal nach dem Namen fragen
-async function maybeAskName() {
-  const s = S.scan;
-  if (!s || s.roomName || s.label !== 'A' || !s.images.length || S.askedName === s.id) return;
-  S.askedName = s.id;
-  const name = await askRoomName(s.roomId, '', s);
-  if (!name) return;
-  await setRoomName(s.roomId, name);
-  if (S.scan === s && S.phase === 'finished') setHint(`„${name}“ gespeichert – ${s.images.length} Fotos.`);
 }
 function reset() {
   S.phase = 'idle'; S.targets = []; S.scan = null; S.lastCaptured = null; S.activeID = null;
@@ -869,7 +754,7 @@ document.querySelectorAll('.sheet').forEach(s => {
 });
 const ovEl = $('ov'), fovEl = $('fov'), camhEl = $('camh');
 ovEl.value = settings.overlap; fovEl.value = settings.fov; camhEl.value = settings.camHeight;
-$('nadir').checked = settings.nadir; $('auto').checked = settings.auto; $('sound').checked = settings.sound; $('detect').checked = settings.detect;
+$('nadir').checked = settings.nadir; $('auto').checked = settings.auto; $('sound').checked = settings.sound;
 const showVals = () => {
   $('ovv').textContent = Math.round(settings.overlap * 100) + ' %';
   $('fovv').textContent = settings.fov + '°';
@@ -880,25 +765,19 @@ showVals();
 ovEl.oninput = () => { settings.overlap = +ovEl.value; showVals(); saveSettings(); };
 fovEl.oninput = () => { settings.fov = +fovEl.value; showVals(); saveSettings(); };
 camhEl.oninput = () => { settings.camHeight = +camhEl.value; showVals(); saveSettings(); };
-['nadir', 'auto', 'sound', 'detect'].forEach(k => $(k).onchange = () => { settings[k] = $(k).checked; saveSettings(); });
+['nadir', 'auto', 'sound'].forEach(k => $(k).onchange = () => { settings[k] = $(k).checked; saveSettings(); });
 $('cam').onchange = async () => { settings.cam = $('cam').value; saveSettings(); try { await startCamera(); showVals(); } catch (e) { toast('Kamera konnte nicht gewechselt werden'); } };
 new MutationObserver(showVals).observe($('settings'), { attributes: true });
 
 // ---------------- Dialog ----------------
-function dlg(text, { ok = 'OK', cancel = 'Abbrechen', danger = false, input = null, placeholder = '', suggest = null } = {}) {
-  dlg.seq = (dlg.seq || 0) + 1;
+function dlg(text, { ok = 'OK', cancel = 'Abbrechen', danger = false, input = null } = {}) {
   return new Promise(res => {
-    const inp = $('dlgin'), sug = $('dlgsug');
+    const inp = $('dlgin');
     $('dlgt').textContent = text;
-    $('dlgnote').hidden = true; $('dlgnote').textContent = '';
-    const done = v => { $('dlg').classList.remove('on'); inp.blur(); res(v); };
-    inp.hidden = input == null; inp.placeholder = placeholder;
-    // mit Vorschlägen kein Autofokus, sonst verdeckt die Tastatur die Auswahl
-    if (input != null) { inp.value = input; if (!suggest) setTimeout(() => inp.focus(), 60); }
-    sug.hidden = !suggest; sug.textContent = '';
-    if (suggest) for (const t of suggest) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => done(t); sug.appendChild(b); }
+    inp.hidden = input == null; if (input != null) { inp.value = input; setTimeout(() => inp.focus(), 60); }
     $('dlgyes').textContent = ok; $('dlgyes').classList.toggle('danger', danger); $('dlgno').textContent = cancel;
     $('dlg').classList.add('on');
+    const done = v => { $('dlg').classList.remove('on'); inp.blur(); res(v); };
     $('dlgno').onclick = () => done(false);
     $('dlgyes').onclick = () => done(input != null ? inp.value.trim() : true);
     inp.onkeydown = e => { if (e.key === 'Enter') $('dlgyes').click(); };
@@ -915,16 +794,13 @@ async function openLibrary() {
   });
   if (!rooms.length) { list.innerHTML = '<div class="empty">Noch keine Scans vorhanden.</div>'; return; }
   list.textContent = '';
-  const jobs = [];
   for (const room of rooms) {
     const photos = room.reduce((n, s) => n + s.images.length, 0);
     const row = document.createElement('div'); row.className = 'room';
-    row.innerHTML = `<div class="strip"></div><div class="body"><b></b><small></small>
+    row.innerHTML = `<div class="ph"></div><div class="body"><b></b><small></small>
       <div class="line"><div class="chips">${room.map(s => `<button class="chip" data-open="${esc(s.id)}">${esc(s.label)}</button>`).join('')}<button class="chip add" data-a="add" aria-label="Standpunkt hinzufügen">+</button></div>
       <div class="acts"><button data-a="ren" aria-label="Umbenennen">${ICON.pen}</button><button data-a="share" aria-label="Teilen">${ICON.share}</button><button data-a="zip" aria-label="ZIP">${ICON.zip}</button><button data-a="del" aria-label="Löschen">${ICON.trash}</button></div></div></div>`;
-    const named = room.some(s => s.roomName);
-    row.querySelector('b').textContent = named ? roomTitle(room) : 'Unbenannt · ' + fmtDate(room[0].created);
-    row.querySelector('b').classList.toggle('unnamed', !named);
+    row.querySelector('b').textContent = roomTitle(room);
     row.querySelector('small').textContent = `${room.length} ${room.length === 1 ? 'Standpunkt' : 'Standpunkte'} · ${photos} ${photos === 1 ? 'Foto' : 'Fotos'}`;
     row.addEventListener('click', async e => {
       const btn = e.target.closest('button');
@@ -936,8 +812,8 @@ async function openLibrary() {
         if ($('viewer').classList.contains('on')) $('vclose').click();
         if (S.phase !== 'scanning') reset(); else toast('Erst den laufenden Scan mit „Fertig“ abschließen.');
       } else if (act === 'ren') {
-        const name = await askRoomName(room[0].roomId, (room.find(s => s.roomName) || {}).roomName || '', room[0]);
-        if (name) { await setRoomName(room[0].roomId, name); openLibrary(); }
+        const name = await dlg('Name des Raums', { ok: 'Sichern', input: roomTitle(room) });
+        if (name) { for (const s of room) { s.roomName = name; await DB.putScan(s); } openLibrary(); }
       } else if (act === 'share') shareRoom(room);
       else if (act === 'zip') downloadZip(room);
       else if (act === 'del') {
@@ -948,40 +824,11 @@ async function openLibrary() {
       }
     });
     list.appendChild(row);
-    jobs.push([row, room[0]]);
+    DB.getImage(room[0].id + '/' + room[0].images[0].file).then(async b => {
+      if (!b) return; const url = await thumbURL(b, 200);
+      const img = document.createElement('img'); img.src = url; row.querySelector('.ph').replaceWith(img);
+    }).catch(() => {});
   }
-  // Panoramastreifen nacheinander laden (jedes Foto ist groß; parallel wäre auf dem Handy zu viel)
-  for (const [row, s] of jobs) {
-    try {
-      const b = await roomStrip(s); if (!b) continue;
-      const img = document.createElement('img'); img.className = 'strip'; img.alt = '';
-      img.src = URL.createObjectURL(b); img.onload = () => URL.revokeObjectURL(img.src);
-      const ph = row.querySelector('div.strip'); if (ph) ph.replaceWith(img);
-    } catch {}
-  }
-}
-// Streifen aus bis zu 6 Fotos des Horizontrings, von der Startblickrichtung aus nach rechts herum.
-// Wird mit der Fotoanzahl zwischengespeichert und neu erzeugt, wenn sich die Anzahl ändert.
-async function roomStrip(s) {
-  const key = s.id + '/_strip', n = s.images.length;
-  try { const c = await DB.getImage(key); if (c && c.n === n && c.blob) return c.blob; } catch {}
-  const pitchOf = e => e.targetPitch != null ? e.targetPitch : e.pitch;
-  const turn = e => (360 - (e.targetYaw != null ? e.targetYaw : e.yaw)) % 360;
-  const ring = s.images.filter(e => Math.abs(pitchOf(e)) < 1).sort((a, b) => turn(a) - turn(b));
-  const pick = ring.length ? ring : s.images;
-  const k = Math.min(6, pick.length), H = 120, tiles = [];
-  for (let i = 0; i < k; i++) {
-    const b = await DB.getImage(s.id + '/' + pick[Math.floor(i * pick.length / k)].file);
-    if (b) tiles.push(await scaled(b, 200));
-  }
-  if (!tiles.length) return null;
-  const ws = tiles.map(c => Math.round(c.width * H / c.height));
-  const out = document.createElement('canvas'); out.width = ws.reduce((a, b) => a + b, 0); out.height = H;
-  const g = out.getContext('2d'); let x = 0;
-  tiles.forEach((c, i) => { g.drawImage(c, x, 0, ws[i], H); x += ws[i]; });
-  const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', 0.8));
-  if (blob) DB.putImage(key, { n, blob }).catch(() => {});
-  return blob;
 }
 async function thumbURL(blob, px) {
   const c = await scaled(blob, px); return new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/jpeg', 0.8));
@@ -1296,8 +1143,8 @@ function dirText(e) {
 }
 function focusChanged(i) {
   V.focused = i; const n = V.nodes[i], scan = V.scan, tok = V.token;
-  $('vinfo').querySelector('b').textContent = roomTitle(V.room);
-  $('vinfo').querySelector('span').textContent = (V.room.length > 1 ? scan.label + ' · ' : '') + `Bild ${n.e.index + 1}/${V.nodes.length} · ${dirText(n.e)}`;
+  $('vinfo').querySelector('b').textContent = (V.room.length > 1 ? scan.label + ' · ' : '') + `Bild ${n.e.index + 1} von ${V.nodes.length}`;
+  $('vinfo').querySelector('span').textContent = dirText(n.e);
   V.highOrder = V.highOrder.filter(x => x !== i); V.highOrder.push(i);
   if (!n.high) {
     n.high = true;
