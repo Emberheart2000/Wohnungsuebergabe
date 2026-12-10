@@ -1073,6 +1073,8 @@ function buildOverlays() {
   // eigene Bodenmarkierungen (orange = Standpunkt, blau = gemeinsamer Punkt)
   for (const r of cur.refs) {
     const isSp = r.name[0] === '@', g = new THREE.Group();
+    // Standpunkt-Markierung nur zeigen, solange es dafür noch keinen antippbaren Kreis gibt
+    if (isSp && V.hot.some(hs => hs.id === r.name.slice(1)) && !(V.mode && V.mode.kind === 'mark')) continue;
     g.position.copy(loc2three(floorPt(cur, r), h));
     g.add(floorRing(0.08, 0.13, isSp ? 0xff9500 : 0x5ac8fa, 1));
     const sp = labelSprite(isSp ? 'Standpunkt ' + labelOf(r.name.slice(1)) : r.name, isSp ? 'rgba(255,149,0,.85)' : 'rgba(10,132,200,.85)');
@@ -1103,6 +1105,20 @@ function updateEdges() {
   }
 }
 
+// Welcher Standpunkt-Kreis liegt unter dem Finger? Prüft Kreis und Beschriftung mit ~52 px Spielraum.
+function hotAt(x, y, W, H) {
+  let best = null, bd = 52;
+  for (const hs of V.hot) {
+    for (const dy of [0, 0.25]) {
+      const p = hs.group.position.clone(); p.y += dy;
+      if (p.clone().applyMatrix4(V.camera.matrixWorldInverse).z >= 0) continue;
+      const v = p.project(V.camera);
+      const d = Math.hypot((v.x + 1) / 2 * W - x, (1 - v.y) / 2 * H - y);
+      if (d < bd) { bd = d; best = hs.id; }
+    }
+  }
+  return best;
+}
 function resizeViewer() {
   const c = $('gl'), W = c.clientWidth, H = c.clientHeight; if (!W) return;
   V.renderer.setSize(W, H, false);
@@ -1271,9 +1287,9 @@ function bindViewerGestures() {
     if (start && !start.moved && performance.now() - start.t < 400) {
       const r = c.getBoundingClientRect();
       const ray = new THREE.Raycaster(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1 }, V.camera);
-      // zuerst Standpunkt-Kreise, dann Fotos
-      const hs = ray.intersectObjects(V.hot.map(h => h.disk));
-      if (hs.length) { switchTo(hs[0].object.userData.goto); start = null; last = null; return; }
+      // zuerst Standpunkt-Kreise (großzügig, auf dem Bildschirm gemessen), dann Fotos
+      const hid = hotAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      if (hid) { switchTo(hid); start = null; last = null; return; }
       const hits = ray.intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
       if (hits.length) { const i = hits[0].object.userData.i; if (i === V.focused) openDetail(V.nodes[i]); else snapTo(i); }
     } else if (start) {
