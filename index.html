@@ -112,9 +112,6 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 #mbar .t b{display:block;font-size:17px;margin-bottom:2px}
 #mbar .t span{font-size:14px;color:#d1d1d6}
 #mbar .pill{min-height:48px}
-#edges{position:absolute;inset:0;pointer-events:none}
-.edge{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;padding:6px 12px 6px 8px;border-radius:20px;font-weight:700;font-size:15px;pointer-events:auto}
-.edge svg{width:20px;height:20px;fill:none;stroke:var(--or);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #3a3a3c}
 .lrow:last-child{border:0}
 .lrow .tx{flex:1;min-width:0}.lrow small{display:block;color:#8e8e93;font-size:13px}
@@ -157,7 +154,6 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 <!-- ============ VIEWER ============ -->
 <section id="viewer" class="screen">
   <canvas id="gl"></canvas>
-  <div id="edges"></div>
   <div id="mcross" hidden></div>
   <div class="vtop">
     <button class="circle glass" id="vclose" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -1063,12 +1059,7 @@ function buildOverlays() {
     disk.rotation.x = -Math.PI / 2; disk.renderOrder = 1999999; disk.userData.goto = o.id; g.add(disk);
     const sp = labelSprite(`${o.label} · ${meters(d)}`, 'rgba(0,0,0,.62)'); sp.position.y = 0.25; g.add(sp);
     V.scene.add(g);
-    const el = document.createElement('button'); el.className = 'edge glass'; el.hidden = true;
-    el.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span></span>`;
-    el.querySelector('span').textContent = o.label;
-    el.onclick = () => { if (!V.mode) switchTo(o.id); };
-    $('edges').appendChild(el);
-    V.hot.push({ id: o.id, group: g, disk, el });
+    V.hot.push({ id: o.id, group: g, disk });
   }
   // eigene Bodenmarkierungen (orange = Standpunkt, blau = gemeinsamer Punkt)
   for (const r of cur.refs) {
@@ -1083,28 +1074,10 @@ function buildOverlays() {
   }
 }
 function clearOverlays() {
-  for (const hs of V.hot) { V.scene.remove(hs.group); disposeObj(hs.group); hs.el.remove(); }
+  for (const hs of V.hot) { V.scene.remove(hs.group); disposeObj(hs.group); }
   for (const g of V.marks) { V.scene.remove(g); disposeObj(g); }
   V.hot = []; V.marks = [];
 }
-function updateEdges() {
-  const c = $('gl'), W = c.clientWidth, H = c.clientHeight;
-  for (const hs of V.hot) {
-    const p = hs.group.position.clone();
-    const pc = p.clone().applyMatrix4(V.camera.matrixWorldInverse);
-    const ndc = p.clone().project(V.camera);
-    const inside = pc.z < 0 && Math.abs(ndc.x) < 0.9 && Math.abs(ndc.y) < 0.9;
-    hs.el.hidden = inside || !!V.mode;
-    if (hs.el.hidden) continue;
-    const a = Math.atan2(pc.x, pc.y);   // 0 = oben, im Uhrzeigersinn
-    const rx = W / 2 - 46, ry = H / 2 - 150;
-    let k = 1 / Math.max(Math.abs(Math.sin(a)) / rx, Math.abs(Math.cos(a)) / ry);
-    hs.el.style.left = (W / 2 + Math.sin(a) * k) + 'px';
-    hs.el.style.top = (H / 2 - Math.cos(a) * k) + 'px';
-    hs.el.firstElementChild.style.transform = `rotate(${a}rad)`;
-  }
-}
-
 // Welcher Standpunkt-Kreis liegt unter dem Finger? Prüft Kreis und Beschriftung mit ~52 px Spielraum.
 function hotAt(x, y, W, H) {
   let best = null, bd = 52;
@@ -1161,7 +1134,6 @@ function viewerLoop(now) {
   }
   if (best >= 0 && best !== V.focused) focusChanged(best);
   V.renderer.render(V.scene, V.camera);
-  updateEdges();
 }
 function dirText(e) {
   const y = Math.round(e.yaw), p = Math.round(e.pitch);
