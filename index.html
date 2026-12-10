@@ -10,8 +10,9 @@
 <meta name="apple-mobile-web-app-title" content="RaumScan">
 <meta name="theme-color" content="#000000">
 <style>
-:root{--or:#ff9500;--gr:#34c759;--glass:rgba(40,40,44,.62);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+:root{--or:#ff9500;--gr:#34c759;--cy:#5ac8fa;--glass:rgba(40,40,44,.62);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 button{font:inherit;color:#fff;border:0;background:none;padding:0;cursor:pointer}
 button:disabled{opacity:.35}
@@ -26,7 +27,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap
 #video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .12s}
-#hud{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--st) + 12px) 14px calc(var(--sb) + 14px);pointer-events:none}
+#hud{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--st) + 12px) 14px calc(var(--sb) + 14px);pointer-events:none}
 #hud>*{pointer-events:auto}
 #top{border-radius:16px;padding:12px;text-align:center}
 #count{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -37,6 +38,10 @@ svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap
 #shutter{width:76px;height:76px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
 #shutter i{width:62px;height:62px;border-radius:50%;background:#fff;display:block}
 #shutter:disabled{opacity:1}#shutter:disabled i{opacity:.3}
+.armed{display:flex;align-items:center;gap:10px;border-radius:14px;padding:8px 8px 8px 14px;margin-bottom:12px;font-size:14px}
+.armed span{flex:1}
+.armed button{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.15);display:grid;place-items:center}
+.armed svg.i{width:18px;height:18px}
 #start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:32px;text-align:center;background:radial-gradient(circle at 50% 35%,#2a2a2e,#000 70%)}
 #start h1{margin:0;font-size:34px}
 #start p{margin:0;color:#bbb;max-width:340px}
@@ -49,6 +54,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap
 .panel{background:#1c1c1e;width:100%;max-height:88%;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(var(--sb) + 20px);-webkit-overflow-scrolling:touch}
 .panel h2{margin:4px 0 14px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
 .panel h2 button{color:var(--or);font-size:17px;font-weight:600}
+.panel h3{font-size:13px;font-weight:600;color:#8e8e93;margin:18px 4px 6px;text-transform:none}
 .grp{background:#2c2c2e;border-radius:12px;padding:4px 14px;margin-bottom:6px}
 .grp>div{padding:12px 0;border-bottom:1px solid #3a3a3c}
 .grp>div:last-child{border:0}
@@ -60,33 +66,69 @@ input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:
 input[type=checkbox]:checked{background:var(--gr)}input[type=checkbox]:checked::after{left:22px}
 select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;border:0;border-radius:8px;padding:10px}
 /* Library */
-.scanrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #3a3a3c;width:100%;text-align:left}
-.scanrow img,.scanrow .ph{width:56px;height:72px;border-radius:8px;object-fit:cover;background:#3a3a3c;flex:none}
-.scanrow b{display:block}.scanrow small{color:#8e8e93}
-.scanrow .acts{margin-left:auto;display:flex;gap:6px}
-.scanrow .acts button{width:40px;height:40px;border-radius:50%;background:#3a3a3c;display:grid;place-items:center}
-.scanrow .acts svg.i{width:20px;height:20px}
+.room{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #3a3a3c}
+.room img,.room .ph{width:56px;height:72px;border-radius:8px;object-fit:cover;background:#3a3a3c;flex:none}
+.room .body{flex:1;min-width:0}
+.room b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.room small{color:#8e8e93}
+.room .line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-width:40px;height:36px;padding:0 12px;border-radius:18px;background:#3a3a3c;font-weight:600;font-size:15px}
+.chip.add{background:none;border:1.5px dashed #636366;color:#aeaeb2}
+.acts{display:flex;gap:6px;margin-left:auto}
+.acts button{width:36px;height:36px;border-radius:50%;background:#3a3a3c;display:grid;place-items:center}
+.acts svg.i{width:18px;height:18px}
 .empty{color:#8e8e93;text-align:center;padding:40px 0}
 /* Dialog */
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;z-index:60;padding:30px}
 #dlg.on{display:grid}
 #dlg>div{background:#2c2c2e;border-radius:16px;max-width:320px;width:100%;text-align:center;overflow:hidden}
-#dlg p{margin:0;padding:20px 18px}
+#dlg p{margin:0;padding:20px 18px 14px}
+#dlgin{display:block;width:calc(100% - 36px);margin:0 18px 16px;font:inherit;font-size:16px;padding:10px;border-radius:8px;border:0;background:#1c1c1e;color:#fff;-webkit-user-select:text;user-select:text}
 #dlg .b{display:flex;border-top:1px solid #3a3a3c}
 #dlg .b button{flex:1;padding:14px;font-size:17px}
-#dlg .b button+button{border-left:1px solid #3a3a3c;color:#ff453a;font-weight:600}
+#dlg .b button+button{border-left:1px solid #3a3a3c;color:var(--or);font-weight:600}
+#dlg .b button.danger{color:#ff453a}
 /* Viewer */
-#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;transition:opacity .18s,transform .18s}
 .vtop,.vbot{position:absolute;left:0;right:0;display:flex;gap:10px;align-items:center;padding:0 14px}
 .vtop{top:calc(var(--st) + 12px)}.vbot{bottom:calc(var(--sb) + 16px);justify-content:center}
-#vinfo{flex:1;text-align:center;border-radius:14px;padding:8px 10px;font-size:14px}
+#vinfo{flex:1;text-align:center;border-radius:14px;padding:8px 10px;font-size:14px;min-width:0}
 #vinfo b{display:block;font-size:16px}
 .circle.active{background:var(--or)}
+#seg{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--st) + 80px);display:flex;gap:4px;padding:4px;border-radius:22px;max-width:calc(100% - 28px);overflow-x:auto}
+#seg button{min-width:52px;height:38px;border-radius:19px;font-weight:700;padding:0 12px;position:relative;flex:none}
+#seg button.cur{background:#fff;color:#000}
+#seg button.unl::after{content:"";position:absolute;top:6px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--or)}
+#vbanner{position:absolute;left:14px;right:14px;bottom:calc(var(--sb) + 86px);border-radius:14px;padding:8px 8px 8px 14px;display:flex;gap:10px;align-items:center;font-size:14px}
+#vbanner span{flex:1}
+#vbanner button{background:var(--or);border-radius:18px;padding:8px 14px;font-weight:600;flex:none}
+#mcross{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border:2px solid #fff;border-radius:50%;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4),inset 0 0 0 1px rgba(0,0,0,.4)}
+#mcross::before,#mcross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+#mcross::before{left:50%;top:-14px;bottom:-14px;width:2px;margin-left:-1px}
+#mcross::after{top:50%;left:-14px;right:-14px;height:2px;margin-top:-1px}
+#mbar{position:absolute;left:14px;right:14px;bottom:calc(var(--sb) + 16px);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px}
+#mbar .t{display:flex;gap:12px;align-items:flex-start}
+#mbar .t img{width:96px;height:96px;border-radius:10px;flex:none;object-fit:cover;border:2px solid var(--cy)}
+#mbar .t b{display:block;font-size:17px;margin-bottom:2px}
+#mbar .t span{font-size:14px;color:#d1d1d6}
+#mbar .pill{min-height:48px}
+#edges{position:absolute;inset:0;pointer-events:none}
+.edge{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;padding:6px 12px 6px 8px;border-radius:20px;font-weight:700;font-size:15px;pointer-events:auto}
+.edge svg{width:20px;height:20px;fill:none;stroke:var(--or);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #3a3a3c}
+.lrow:last-child{border:0}
+.lrow .tx{flex:1;min-width:0}.lrow small{display:block;color:#8e8e93;font-size:13px}
+.lbtn{background:#3a3a3c;border-radius:10px;padding:9px 12px;font-size:15px;font-weight:600;flex:none}
+.lbtn.or{background:var(--or)}
+.lbtn.x{width:36px;height:36px;padding:0;display:grid;place-items:center;border-radius:50%}
+.lbtn.x svg.i{width:18px;height:18px}
+.ok{color:var(--gr)}.warn{color:var(--or)}
+.dangerlink{color:#ff453a;font-weight:600;padding:14px 4px;display:block}
 /* Detail */
 #detail{background:#000;z-index:30}
 #dwrap{position:absolute;inset:0;overflow:hidden;touch-action:none}
 #dimg{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;will-change:transform}
-#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 110px);transform:translateX(-50%);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .3s;z-index:70;pointer-events:none;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 110px);transform:translateX(-50%);padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .3s;z-index:70;pointer-events:none;max-width:calc(100% - 40px);text-align:center}
 #toast.on{opacity:1}
 </style>
 </head>
@@ -115,16 +157,22 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 <!-- ============ VIEWER ============ -->
 <section id="viewer" class="screen">
   <canvas id="gl"></canvas>
+  <div id="edges"></div>
+  <div id="mcross" hidden></div>
   <div class="vtop">
     <button class="circle glass" id="vclose" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div id="vinfo" class="glass"><b>–</b><span></span></div>
     <button class="circle glass" id="vgyro" aria-label="Gyroskop"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M3 9a9 9 0 0 0 0 6M21 9a9 9 0 0 1 0 6"/></svg></button>
   </div>
-  <div class="vbot">
+  <div id="seg" class="glass" hidden></div>
+  <div id="vbanner" class="glass" hidden><span></span><button id="vbannerbtn">Verknüpfen</button></div>
+  <div class="vbot" id="vbot">
     <button class="circle glass" id="vprev" aria-label="Vorheriges"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="circle glass" id="vlink" aria-label="Standpunkte"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="7" r="2.5"/><path d="M8 15.5l8-7"/><path d="M3 21h6M15 11h6" opacity=".6"/></svg></button>
     <button class="circle glass" id="vfull" aria-label="Vollbild"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="circle glass" id="vnext" aria-label="Nächstes"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
+  <div id="mbar" class="glass" hidden></div>
 </section>
 
 <!-- ============ DETAIL ============ -->
@@ -152,6 +200,11 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
   </div>
   <p class="foot">Die Bilder bleiben in diesem Browser gespeichert. Über die Scan-Liste kannst du sie als ZIP sichern oder teilen (dort auch „Bild sichern“ für die Fotos-App).</p>
   <div class="grp"><div>
+    <div>Kamerahöhe beim Scannen: <b id="camhv">1,50 m</b></div>
+    <input type="range" id="camh" min="1" max="2" step="0.05">
+  </div></div>
+  <p class="foot">Wird gebraucht, um aus einem markierten Bodenpunkt die Entfernung zwischen Standpunkten zu berechnen. Ungefähr deine Augenhöhe minus 10 cm. Ein ungenauer Wert ändert nur den Maßstab, nicht die Lage der Standpunkte zueinander.</p>
+  <div class="grp"><div>
     <div>Sichtfeld der Kamera (lange Bildseite): <b id="fovv">63°</b></div>
     <input type="range" id="fov" min="40" max="110" step="1">
   </div><div>
@@ -162,12 +215,17 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 </div></div>
 
 <div class="sheet" id="library"><div class="panel">
-  <h2>Scans <button data-close>Fertig</button></h2>
+  <h2>Räume <button data-close>Fertig</button></h2>
   <div id="list"></div>
-  <p class="foot" style="margin-top:14px">Teilen: alle Fotos über das Teilen-Menü (AirDrop, „Bilder sichern“ …). ZIP: Fotos und metadata.json für PTGui oder Hugin.</p>
+  <p class="foot" style="margin-top:14px">Tippe auf A, B … um einen Standpunkt anzusehen. Mit + nimmst du im selben Raum einen weiteren Standpunkt auf. ZIP: alle Fotos, metadata.json je Standpunkt und raum.json mit der Lage der Standpunkte.</p>
 </div></div>
 
-<div id="dlg"><div><p id="dlgt"></p><div class="b"><button id="dlgno">Abbrechen</button><button id="dlgyes">Löschen</button></div></div></div>
+<div class="sheet" id="linksheet"><div class="panel">
+  <h2>Standpunkte <button data-close>Fertig</button></h2>
+  <div id="linkbody"></div>
+</div></div>
+
+<div id="dlg"><div><p id="dlgt"></p><input id="dlgin" hidden maxlength="60"><div class="b"><button id="dlgno">Abbrechen</button><button id="dlgyes">OK</button></div></div></div>
 <div id="toast" class="glass"></div>
 <div id="rot"><div><b>Bitte Hochformat verwenden</b><br><span style="color:#aaa">RaumScan funktioniert nur, wenn du das Handy hochkant hältst.</span></div></div>
 
@@ -178,6 +236,9 @@ const $ = id => document.getElementById(id);
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const meters = d => d.toFixed(1).replace('.', ',') + ' m';
 const ICON = {
   gear: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   stack: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>',
@@ -186,11 +247,14 @@ const ICON = {
   share: '<svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg>',
   zip: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
   trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  pen: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  close: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   cam: '<svg class="i" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><circle cx="12" cy="12" r="3"/></svg>'
 };
 
 // ---------------- Einstellungen ----------------
-const settings = Object.assign({ overlap: 0.3, nadir: true, auto: true, sound: true, fov: 63, cam: '' },
+const settings = Object.assign({ overlap: 0.3, nadir: true, auto: true, sound: true, fov: 63, cam: '', camHeight: 1.5 },
   (() => { try { return JSON.parse(localStorage.getItem('raumscan.settings')) || {}; } catch { return {}; } })());
 const saveSettings = () => { try { localStorage.setItem('raumscan.settings', JSON.stringify(settings)); } catch {} };
 
@@ -241,6 +305,93 @@ const DB = (() => {
 })();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+// ---------------- Räume & Standpunkte ----------------
+// Ein Raum ist eine Gruppe von Scans (Standpunkten) mit gleicher roomId. Ältere Scans ohne roomId bilden je einen Raum.
+const SESSION = Math.random().toString(36).slice(2);
+const norm = s => { if (!s) return s; if (!s.roomId) s.roomId = s.id; if (!s.label) s.label = 'A'; if (!s.refs) s.refs = []; return s; };
+const fmtDate = iso => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+const roomTitle = list => (list.find(s => s.roomName) || {}).roomName || ('Raum vom ' + fmtDate(list[0].created));
+const byLabel = (a, b) => a.label.length - b.label.length || a.label.localeCompare(b.label);
+async function allRooms() {
+  const m = new Map();
+  for (const s of (await DB.allScans()).map(norm)) {
+    if (!s.images.length) continue;
+    if (!m.has(s.roomId)) m.set(s.roomId, []);
+    m.get(s.roomId).push(s);
+  }
+  for (const l of m.values()) l.sort(byLabel);
+  return m;
+}
+async function roomScans(roomId) { return (await allRooms()).get(roomId) || []; }
+function nextLabel(list) {
+  const used = new Set(list.map(s => s.label));
+  for (let i = 0; i < 26; i++) { const l = String.fromCharCode(65 + i); if (!used.has(l)) return l; }
+  return 'Z' + list.length;
+}
+
+// Lage der Standpunkte (2D, Meter). Lokaler Rahmen eines Standpunkts: x = Startblickrichtung, y = links.
+// Ein markierter Bodenpunkt (Gier, Nick) liegt in Entfernung Kamerahöhe / tan(−Nick).
+const rot2 = (t, v) => [Math.cos(t) * v[0] - Math.sin(t) * v[1], Math.sin(t) * v[0] + Math.cos(t) * v[1]];
+const camH = s => s.camHeight || settings.camHeight;
+function floorPt(s, r) {
+  const d = Math.min(30, camH(s) / Math.tan(Math.max(0.02, -r.pitch)));
+  return [d * Math.cos(r.yaw), d * Math.sin(r.yaw)];
+}
+// Paare desselben Bodenpunkts, gesehen von T und von S
+function pairsOf(T, S) {
+  const out = [];
+  for (const r of S.refs) if (r.name === '@' + T.id) out.push([[0, 0], floorPt(S, r)]);
+  for (const r of T.refs) {
+    if (r.name === '@' + S.id) out.push([floorPt(T, r), [0, 0]]);
+    else if (r.name[0] !== '@') { const q = S.refs.find(x => x.name === r.name); if (q) out.push([floorPt(T, r), floorPt(S, q)]); }
+  }
+  return out;
+}
+// Lage von S im Rahmen von T: Punkt_T = p + Drehung(θ) · Punkt_S
+function solvePair(T, S, pairs) {
+  const n = pairs.length, ca = [0, 0], cb = [0, 0];
+  for (const [a, b] of pairs) { ca[0] += a[0] / n; ca[1] += a[1] / n; cb[0] += b[0] / n; cb[1] += b[1] / n; }
+  let sc = 0, sd = 0, spread = 0;
+  for (const [a, b] of pairs) {
+    const ax = a[0] - ca[0], ay = a[1] - ca[1], bx = b[0] - cb[0], by = b[1] - cb[1];
+    sc += bx * ay - by * ax; sd += bx * ax + by * ay; spread += Math.hypot(ax, ay) + Math.hypot(bx, by);
+  }
+  let theta, q;
+  if (n >= 2 && spread > 0.3) { theta = Math.atan2(sc, sd); q = 'ok'; }
+  else {
+    // Nur ein Punkt: Drehung aus dem Gyroskop (gleiche Sitzung), sonst Kompass, sonst von Hand
+    if (T.session && T.session === S.session && T.startYaw != null && S.startYaw != null) { theta = S.startYaw - T.startYaw; q = 'gyro'; }
+    else if (T.compass != null && S.compass != null) { theta = (T.compass - S.compass) * D2R; q = 'compass'; }
+    else { theta = 0; q = 'manual'; }
+    theta += S.rotAdjust || 0;
+  }
+  const rb = rot2(theta, cb);
+  return { p: [ca[0] - rb[0], ca[1] - rb[1]], theta, q, n };
+}
+function computePoses(scans) {
+  const poses = {};
+  if (!scans.length) return poses;
+  poses[scans[0].id] = { p: [0, 0], theta: 0, q: 'root', n: 0, parent: null };
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const S of scans) {
+      if (poses[S.id]) continue;
+      let best = null;
+      for (const T of scans) {
+        if (!poses[T.id]) continue;
+        const pr = pairsOf(T, S);
+        if (pr.length && (!best || pr.length > best.pr.length)) best = { T, pr };
+      }
+      if (!best) continue;
+      const rel = solvePair(best.T, S, best.pr), PT = poses[best.T.id], off = rot2(PT.theta, rel.p);
+      poses[S.id] = { p: [PT.p[0] + off[0], PT.p[1] + off[1]], theta: PT.theta + rel.theta, q: rel.q, n: rel.n, parent: best.T.id };
+      changed = true;
+    }
+  }
+  return poses;
+}
+
 // ---------------- Kugelraster (SphereGrid.swift) ----------------
 function makeGrid(hFOV, vFOV, overlap, includeNadir) {
   const halfPi = Math.PI / 2, vStep = vFOV * (1 - overlap), hStep = hFOV * (1 - overlap), minFOV = Math.min(hFOV, vFOV);
@@ -267,17 +418,18 @@ const angDeg = (a, b) => Math.acos(clamp(dot(a, b), -1, 1)) * R2D;
 
 // ---------------- Lage des Handys ----------------
 // Rotationsmatrix gemäß W3C DeviceOrientation (Gerät → Erde), Spalten = Geräteachsen
-let orient = null, orientTime = 0;
+let orient = null, orientTime = 0, compassNow = null;
 function onOrient(e) {
   if (e.alpha == null) return;
   const a = e.alpha * D2R, b = e.beta * D2R, g = e.gamma * D2R;
   const cX = Math.cos(b), cY = Math.cos(g), cZ = Math.cos(a), sX = Math.sin(b), sY = Math.sin(g), sZ = Math.sin(a);
-  const m = [
+  orient = [
     cZ * cY - sZ * sX * sY, -cX * sZ, cY * sZ * sX + cZ * sY,
     cY * sZ + cZ * sX * sY, cZ * cX, sZ * sY - cZ * cY * sX,
     -cX * sY, sX, cX * cY
   ];
-  orient = m; orientTime = performance.now();
+  orientTime = performance.now();
+  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassAccuracy >= 0) compassNow = e.webkitCompassHeading;
 }
 const colOf = (m, c) => [m[c], m[3 + c], m[6 + c]];
 function poseOf(m) {
@@ -294,8 +446,8 @@ let stream = null;
 async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   const base = { width: { ideal: 4032 }, height: { ideal: 3024 } };
-  const video_c = settings.cam ? Object.assign({ deviceId: { exact: settings.cam } }, base) : Object.assign({ facingMode: 'environment' }, base);
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: video_c, audio: false }); }
+  const vc = settings.cam ? Object.assign({ deviceId: { exact: settings.cam } }, base) : Object.assign({ facingMode: 'environment' }, base);
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
   catch (e) {
     if (settings.cam) { settings.cam = ''; saveSettings(); return startCamera(); }
     throw e;
@@ -317,35 +469,36 @@ async function fillCameras() {
 function cameraFOV() {
   const vw = video.videoWidth || 3, vh = video.videoHeight || 4;
   const long = Math.max(vw, vh), short = Math.min(vw, vh);
-  const L = settings.fov * D2R, S = 2 * Math.atan(Math.tan(L / 2) * short / long);
-  // im Hochformat: horizontal = kurze Seite
-  return vh >= vw ? { h: S, v: L } : { h: L, v: S };
+  const L = settings.fov * D2R, Sh = 2 * Math.atan(Math.tan(L / 2) * short / long);
+  return vh >= vw ? { h: Sh, v: L } : { h: L, v: Sh };
 }
 
 // ---------------- Scan-Ablauf ----------------
 const S = {
   phase: 'idle', targets: [], startYaw: 0, activeID: null, holdStart: null, holdProgress: 0,
   lastFwd: null, lastT: 0, speed: 0, capturing: false, lastCaptured: null, scan: null,
-  aligned: false, canManual: false, arrow: null, hint: ''
+  aligned: false, canManual: false, hint: '', next: null   // next: vorgemerkter weiterer Standpunkt {roomId, roomName, label, title}
 };
 const overlay = $('overlay'), ctx = overlay.getContext('2d');
 let audioCtx = null;
 
 function setHint(t) { if (S.hint !== t) { S.hint = t; $('hint').textContent = t; } }
-function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200); }
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
 
 function renderBottom() {
   const b = $('bot'); const c = S.targets.filter(t => t.captured).length;
   $('prog').hidden = S.phase === 'idle';
-  $('count').textContent = c + ' / ' + S.targets.length;
+  $('count').textContent = (S.scan && S.scan.label !== 'A' ? S.scan.label + ' · ' : '') + c + ' / ' + S.targets.length;
   $('bar').firstElementChild.style.width = (S.targets.length ? 100 * c / S.targets.length : 0) + '%';
   if (S.phase === 'idle') {
-    b.innerHTML = `<div class="row"><button class="circle glass" id="bset" aria-label="Einstellungen">${ICON.gear}</button>
-      <button class="circle glass" id="blib" aria-label="Scans">${ICON.stack}</button>
-      <button class="pill orange" id="bstart">${ICON.cam} Scan starten</button></div>`;
+    const armed = S.next ? `<div class="armed glass"><span>Nächster Scan: <b>Standpunkt ${esc(S.next.label)}</b> in „${esc(S.next.title)}“</span><button id="bdisarm" aria-label="Abbrechen">${ICON.close}</button></div>` : '';
+    b.innerHTML = `${armed}<div class="row"><button class="circle glass" id="bset" aria-label="Einstellungen">${ICON.gear}</button>
+      <button class="circle glass" id="blib" aria-label="Räume">${ICON.stack}</button>
+      <button class="pill orange" id="bstart">${ICON.cam} ${S.next ? 'Standpunkt ' + esc(S.next.label) + ' scannen' : 'Scan starten'}</button></div>`;
     $('bset').onclick = () => openSheet('settings');
     $('blib').onclick = openLibrary;
     $('bstart').onclick = startScan;
+    if (S.next) $('bdisarm').onclick = () => { S.next = null; renderBottom(); };
   } else if (S.phase === 'scanning') {
     b.innerHTML = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bundo" aria-label="Rückgängig" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
       <button id="shutter" aria-label="Auslösen" disabled><i></i></button>
@@ -356,14 +509,21 @@ function renderBottom() {
   } else {
     b.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px">
       <button class="pill green" id="bview" ${c ? '' : 'disabled'}>${ICON.globe} Ansehen</button>
-      <div class="row"><button class="pill orange" id="bshare" ${c ? '' : 'disabled'}>${ICON.share} Teilen</button>
-      <button class="pill glass" id="bnew">Neuer Scan</button></div>
-      <div class="row"><button class="pill glass" id="bundo2" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo} Letztes wiederholen</button></div></div>`;
+      <button class="pill orange" id="bmore" ${c ? '' : 'disabled'}>${ICON.plus} Weiterer Standpunkt im Raum</button>
+      <div class="row"><button class="circle glass" id="bundo2" aria-label="Letztes Foto wiederholen" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
+      <button class="pill glass" id="bshare" ${c ? '' : 'disabled'}>${ICON.share} Teilen</button>
+      <button class="pill glass" id="bnew">Neuer Raum</button></div></div>`;
     $('bview').onclick = async () => openViewer(await DB.getScan(S.scan.id));
-    $('bshare').onclick = async () => shareScan(await DB.getScan(S.scan.id));
-    $('bnew').onclick = reset;
+    $('bmore').onclick = async () => { await armNext(S.scan.roomId); reset(); };
+    $('bshare').onclick = async () => shareRoom(await roomScans(S.scan.roomId));
+    $('bnew').onclick = () => { S.next = null; reset(); };
     $('bundo2').onclick = undoLast;
   }
+}
+async function armNext(roomId) {
+  const list = await roomScans(roomId);
+  if (!list.length) { S.next = null; return; }
+  S.next = { roomId, roomName: list[0].roomName || null, label: nextLabel(list), title: roomTitle(list) };
 }
 
 async function startScan() {
@@ -378,7 +538,13 @@ async function startScan() {
   const d = new Date();
   const pad = n => String(n).padStart(2, '0');
   const name = `Scan_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
-  S.scan = { id: name, created: d.toISOString(), horizontalFOV: fov.h * R2D, verticalFOV: fov.v * R2D, overlap: settings.overlap, images: [] };
+  const room = S.next || { roomId: name, roomName: null, label: 'A' };
+  S.scan = {
+    id: name, created: d.toISOString(), horizontalFOV: fov.h * R2D, verticalFOV: fov.v * R2D, overlap: settings.overlap, images: [],
+    roomId: room.roomId, roomName: room.roomName, label: room.label, refs: [],
+    camHeight: settings.camHeight, session: SESSION, startYaw: pose.yaw, compass: compassNow
+  };
+  S.next = null;
   await DB.putScan(S.scan);
   S.activeID = null; S.lastCaptured = null; S.holdStart = null;
   S.phase = 'scanning';
@@ -387,7 +553,7 @@ async function startScan() {
 }
 
 function finish() {
-  S.phase = 'finished'; S.arrow = null; S.holdProgress = 0;
+  S.phase = 'finished'; S.holdProgress = 0;
   setHint(`Fertig! ${S.targets.filter(t => t.captured).length} Fotos gespeichert.`);
   releaseWakeLock();
   renderBottom();
@@ -478,8 +644,8 @@ function tick(now) {
   const cx = W / 2, cy = H / 2;
 
   if (S.phase !== 'scanning') {
-    if (S.phase === 'idle') setHint('Stell dich in die Raummitte und tippe auf „Scan starten“.');
-    drawCrosshair(cx, cy, 0, false, false);
+    if (S.phase === 'idle') setHint(S.next ? `Stell dich an die Stelle für Standpunkt ${S.next.label} und tippe auf „Standpunkt ${S.next.label} scannen“.` : 'Stell dich in die Raummitte und tippe auf „Scan starten“.');
+    drawCrosshair(cx, cy, 0, false);
     return;
   }
   // Drehgeschwindigkeit (geglättet)
@@ -542,7 +708,7 @@ function tick(now) {
     if (S.holdProgress >= 1) capture(S.activeID);
   } else { S.holdStart = null; S.holdProgress = 0; }
 
-  drawCrosshair(cx, cy, S.holdProgress, S.aligned, true);
+  drawCrosshair(cx, cy, S.holdProgress, S.aligned);
 }
 function drawCrosshair(cx, cy, progress, aligned) {
   ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 3;
@@ -586,46 +752,83 @@ $('go').onclick = async () => {
 
 // ---------------- Einstellungen ----------------
 function openSheet(id) { $(id).classList.add('on'); }
+function closeSheet(id) { $(id).classList.remove('on'); }
 document.querySelectorAll('.sheet').forEach(s => {
   s.addEventListener('click', e => { if (e.target === s || e.target.hasAttribute('data-close')) s.classList.remove('on'); });
 });
-const ovEl = $('ov'), fovEl = $('fov');
-ovEl.value = settings.overlap; fovEl.value = settings.fov;
+const ovEl = $('ov'), fovEl = $('fov'), camhEl = $('camh');
+ovEl.value = settings.overlap; fovEl.value = settings.fov; camhEl.value = settings.camHeight;
 $('nadir').checked = settings.nadir; $('auto').checked = settings.auto; $('sound').checked = settings.sound;
 const showVals = () => {
   $('ovv').textContent = Math.round(settings.overlap * 100) + ' %';
   $('fovv').textContent = settings.fov + '°';
+  $('camhv').textContent = settings.camHeight.toFixed(2).replace('.', ',') + ' m';
   $('res').textContent = video.videoWidth ? `Aktuelle Auflösung: ${video.videoWidth} × ${video.videoHeight}.` : '';
 };
 showVals();
 ovEl.oninput = () => { settings.overlap = +ovEl.value; showVals(); saveSettings(); };
 fovEl.oninput = () => { settings.fov = +fovEl.value; showVals(); saveSettings(); };
+camhEl.oninput = () => { settings.camHeight = +camhEl.value; showVals(); saveSettings(); };
 ['nadir', 'auto', 'sound'].forEach(k => $(k).onchange = () => { settings[k] = $(k).checked; saveSettings(); });
 $('cam').onchange = async () => { settings.cam = $('cam').value; saveSettings(); try { await startCamera(); showVals(); } catch (e) { toast('Kamera konnte nicht gewechselt werden'); } };
 new MutationObserver(showVals).observe($('settings'), { attributes: true });
 
-// ---------------- Bibliothek ----------------
+// ---------------- Dialog ----------------
+function dlg(text, { ok = 'OK', cancel = 'Abbrechen', danger = false, input = null } = {}) {
+  return new Promise(res => {
+    const inp = $('dlgin');
+    $('dlgt').textContent = text;
+    inp.hidden = input == null; if (input != null) { inp.value = input; setTimeout(() => inp.focus(), 60); }
+    $('dlgyes').textContent = ok; $('dlgyes').classList.toggle('danger', danger); $('dlgno').textContent = cancel;
+    $('dlg').classList.add('on');
+    const done = v => { $('dlg').classList.remove('on'); inp.blur(); res(v); };
+    $('dlgno').onclick = () => done(false);
+    $('dlgyes').onclick = () => done(input != null ? inp.value.trim() : true);
+    inp.onkeydown = e => { if (e.key === 'Enter') $('dlgyes').click(); };
+  });
+}
+
+// ---------------- Bibliothek (nach Räumen) ----------------
 async function openLibrary() {
   openSheet('library');
   const list = $('list'); list.innerHTML = '<div class="empty">Lade …</div>';
-  const scans = (await DB.allScans()).filter(s => s.images.length).sort((a, b) => b.created.localeCompare(a.created));
-  if (!scans.length) { list.innerHTML = '<div class="empty">Noch keine Scans vorhanden.</div>'; return; }
+  const rooms = [...(await allRooms()).values()].sort((a, b) => {
+    const la = a.reduce((m, s) => s.created > m ? s.created : m, ''), lb = b.reduce((m, s) => s.created > m ? s.created : m, '');
+    return lb.localeCompare(la);
+  });
+  if (!rooms.length) { list.innerHTML = '<div class="empty">Noch keine Scans vorhanden.</div>'; return; }
   list.textContent = '';
-  for (const s of scans) {
-    const row = document.createElement('div'); row.className = 'scanrow';
-    row.innerHTML = `<div class="ph"></div><div style="flex:1;min-width:0"><b></b><small></small></div>
-      <div class="acts"><button data-a="share" aria-label="Teilen">${ICON.share}</button><button data-a="zip" aria-label="ZIP">${ICON.zip}</button><button data-a="del" aria-label="Löschen">${ICON.trash}</button></div>`;
-    row.querySelector('b').textContent = new Date(s.created).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-    row.querySelector('small').textContent = s.images.length + ' Fotos';
-    row.addEventListener('click', e => {
-      const a = e.target.closest('button'); const act = a && a.dataset.a;
-      if (act === 'share') shareScan(s);
-      else if (act === 'zip') downloadZip(s);
-      else if (act === 'del') confirmDlg('Scan löschen? Alle Fotos dieses Scans werden aus dem Browser entfernt.', async () => { await DB.delScan(s); openLibrary(); });
-      else { $('library').classList.remove('on'); openViewer(s); }
+  for (const room of rooms) {
+    const photos = room.reduce((n, s) => n + s.images.length, 0);
+    const row = document.createElement('div'); row.className = 'room';
+    row.innerHTML = `<div class="ph"></div><div class="body"><b></b><small></small>
+      <div class="line"><div class="chips">${room.map(s => `<button class="chip" data-open="${esc(s.id)}">${esc(s.label)}</button>`).join('')}<button class="chip add" data-a="add" aria-label="Standpunkt hinzufügen">+</button></div>
+      <div class="acts"><button data-a="ren" aria-label="Umbenennen">${ICON.pen}</button><button data-a="share" aria-label="Teilen">${ICON.share}</button><button data-a="zip" aria-label="ZIP">${ICON.zip}</button><button data-a="del" aria-label="Löschen">${ICON.trash}</button></div></div></div>`;
+    row.querySelector('b').textContent = roomTitle(room);
+    row.querySelector('small').textContent = `${room.length} ${room.length === 1 ? 'Standpunkt' : 'Standpunkte'} · ${photos} ${photos === 1 ? 'Foto' : 'Fotos'}`;
+    row.addEventListener('click', async e => {
+      const btn = e.target.closest('button');
+      if (!btn) { closeSheet('library'); openViewer(room[0]); return; }
+      if (btn.dataset.open) { closeSheet('library'); openViewer(room.find(s => s.id === btn.dataset.open)); return; }
+      const act = btn.dataset.a;
+      if (act === 'add') {
+        await armNext(room[0].roomId); closeSheet('library');
+        if ($('viewer').classList.contains('on')) $('vclose').click();
+        if (S.phase !== 'scanning') reset(); else toast('Erst den laufenden Scan mit „Fertig“ abschließen.');
+      } else if (act === 'ren') {
+        const name = await dlg('Name des Raums', { ok: 'Sichern', input: roomTitle(room) });
+        if (name) { for (const s of room) { s.roomName = name; await DB.putScan(s); } openLibrary(); }
+      } else if (act === 'share') shareRoom(room);
+      else if (act === 'zip') downloadZip(room);
+      else if (act === 'del') {
+        if (await dlg(`„${roomTitle(room)}“ löschen? Alle ${photos} Fotos werden aus dem Browser entfernt.`, { ok: 'Löschen', danger: true })) {
+          for (const s of room) await DB.delScan(s);
+          openLibrary();
+        }
+      }
     });
     list.appendChild(row);
-    DB.getImage(s.id + '/' + s.images[0].file).then(async b => {
+    DB.getImage(room[0].id + '/' + room[0].images[0].file).then(async b => {
       if (!b) return; const url = await thumbURL(b, 200);
       const img = document.createElement('img'); img.src = url; row.querySelector('.ph').replaceWith(img);
     }).catch(() => {});
@@ -641,23 +844,46 @@ async function scaled(blob, px) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
   return c;
 }
-function confirmDlg(text, yes) {
-  $('dlgt').textContent = text; $('dlg').classList.add('on');
-  $('dlgno').onclick = () => $('dlg').classList.remove('on');
-  $('dlgyes').onclick = () => { $('dlg').classList.remove('on'); yes(); };
-}
 function metadataOf(s) {
   return JSON.stringify({
     created: s.created, horizontalFOV: s.horizontalFOV, verticalFOV: s.verticalFOV, overlap: s.overlap,
     images: s.images.map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, targetPitch: e.targetPitch, targetYaw: e.targetYaw, yaw: e.yaw }))
   }, null, 2);
 }
-async function shareScan(s) {
+const safeName = s => s.replace(/[^\p{L}\p{N} ._-]+/gu, '_').trim() || 'Raum';
+function roomJSON(room) {
+  const poses = computePoses(room);
+  const byId = Object.fromEntries(room.map(s => [s.id, s]));
+  return JSON.stringify({
+    name: roomTitle(room),
+    koordinaten: 'Meter auf dem Boden. Ursprung = Standpunkt ' + room[0].label + ', x = dessen Startblickrichtung, y = nach links. rotation = Drehung der Startblickrichtung gegenüber x (Grad, positiv = links).',
+    standpoints: room.map(s => {
+      const p = poses[s.id];
+      return {
+        label: s.label, folder: s.label + '_' + s.id, created: s.created, cameraHeight: camH(s),
+        linked: !!p, x: p ? +p.p[0].toFixed(3) : null, y: p ? +p.p[1].toFixed(3) : null, rotation: p ? +(wrap(p.theta) * R2D).toFixed(1) : null,
+        rotationSource: p ? ({ root: 'Bezug', ok: 'Bodenpunkte', gyro: 'Gyroskop', compass: 'Kompass', manual: 'von Hand' })[p.q] : null,
+        floorMarks: s.refs.map(r => ({
+          point: r.name[0] === '@' ? 'Standpunkt ' + ((byId[r.name.slice(1)] || {}).label || '?') : r.name,
+          yaw: +(r.yaw * R2D).toFixed(2), pitch: +(r.pitch * R2D).toFixed(2)
+        }))
+      };
+    })
+  }, null, 2);
+}
+async function roomFiles(room) {
+  const files = [];
+  for (const s of room) for (const e of s.images) {
+    const b = await DB.getImage(s.id + '/' + e.file);
+    if (b) files.push(new File([b], (room.length > 1 ? s.label + '_' : '') + e.file, { type: 'image/jpeg' }));
+  }
+  return files;
+}
+async function shareRoom(room) {
   try {
-    const files = [];
-    for (const e of s.images) { const b = await DB.getImage(s.id + '/' + e.file); if (b) files.push(new File([b], e.file, { type: 'image/jpeg' })); }
-    if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: s.id });
-    else { toast('Teilen nicht möglich – lade das ZIP herunter.'); downloadZip(s); }
+    const files = await roomFiles(room);
+    if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: roomTitle(room) });
+    else { toast('Teilen nicht möglich – lade das ZIP herunter.'); downloadZip(room); }
   } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen fehlgeschlagen'); }
 }
 
@@ -687,81 +913,196 @@ function makeZip(entries) {
   e.setUint32(12, csize, true); e.setUint32(16, offset, true);
   return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
 }
-async function downloadZip(s) {
+async function downloadZip(room) {
   toast('ZIP wird erstellt …');
-  const entries = [];
-  for (const e of s.images) { const b = await DB.getImage(s.id + '/' + e.file); if (b) entries.push({ name: s.id + '/' + e.file, data: new Uint8Array(await b.arrayBuffer()) }); }
-  entries.push({ name: s.id + '/metadata.json', data: new TextEncoder().encode(metadataOf(s)) });
+  const base = safeName(roomTitle(room)), enc = new TextEncoder(), entries = [];
+  for (const s of room) {
+    const dir = base + '/' + s.label + '_' + s.id + '/';
+    for (const e of s.images) { const b = await DB.getImage(s.id + '/' + e.file); if (b) entries.push({ name: dir + e.file, data: new Uint8Array(await b.arrayBuffer()) }); }
+    entries.push({ name: dir + 'metadata.json', data: enc.encode(metadataOf(s)) });
+  }
+  entries.push({ name: base + '/raum.json', data: enc.encode(roomJSON(room)) });
   const url = URL.createObjectURL(makeZip(entries));
-  const a = document.createElement('a'); a.href = url; a.download = s.id + '.zip'; document.body.appendChild(a); a.click(); a.remove();
+  const a = document.createElement('a'); a.href = url; a.download = base + '.zip'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 // ---------------- Kugelansicht (SphereViewer.swift) ----------------
 const V = {
   radius: 10, maxScale: 1.6, focusRadius: 22 * D2R, dimmed: 0.6, lowPx: 512, highPx: 1600, maxHigh: 4, maxPitch: Math.PI / 2 - 0.001,
-  on: false, scan: null, nodes: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [], anim: null, gyro: false, gyroOffset: 0,
-  renderer: null, scene: null, camera: null, urls: []
+  on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
+  anim: null, gyro: false, gyroOffset: 0, renderer: null, scene: null, camera: null, token: null, mode: null, busy: false
 };
 // Richtung im three.js-Raum (y oben, Blick bei 0/0 = −z, Gier positiv = links)
 const tDir = (yaw, pitch) => new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 const camQuat = (yaw, pitch) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+// Bodenpunkt im lokalen 2D-Rahmen (x vorn, y links) → three.js
+const loc2three = (v, h) => new THREE.Vector3(-v[1], -h, -v[0]);
+const labelOf = id => (V.room.find(s => s.id === id) || {}).label || '?';
 
-async function openViewer(scan) {
-  if (!scan || !scan.images.length) return;
+async function openViewer(scan, view) {
+  if (!scan) return;
   if (typeof THREE === 'undefined') { toast('Kugelansicht braucht eine Internetverbindung (three.js).'); return; }
-  closeViewer();
+  norm(scan);
+  V.room = await roomScans(scan.roomId);
+  if (!V.room.length) return;
+  V.poses = computePoses(V.room);
+  const cur = V.room.find(s => s.id === scan.id) || V.room[0];
   $('scan').classList.remove('on'); $('viewer').classList.add('on');
-  V.on = true; V.scan = scan; V.focused = -1; V.highOrder = []; V.gyro = false; $('vgyro').classList.remove('active');
-  if (!V.renderer) {
-    V.renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
-    V.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    V.scene = new THREE.Scene(); V.scene.background = new THREE.Color(0);
-    V.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-    bindViewerGestures();
-  }
-  const hF = scan.horizontalFOV * D2R, vF = scan.verticalFOV * D2R;
+  ensureRenderer();
+  V.gyro = false; $('vgyro').classList.remove('active'); V.fovH = 90;
+  buildScene(cur, view);
+  endMode();
+  if (!V.on) { V.on = true; requestAnimationFrame(viewerLoop); }
+}
+function ensureRenderer() {
+  if (V.renderer) return;
+  V.renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
+  V.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  V.scene = new THREE.Scene(); V.scene.background = new THREE.Color(0);
+  V.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  bindViewerGestures();
+}
+function buildScene(cur, view) {
+  clearScene();
+  const tok = V.token = {};
+  V.scan = cur; V.focused = -1; V.highOrder = []; V.anim = null;
+  const hF = cur.horizontalFOV * D2R, vF = cur.verticalFOV * D2R;
   const w = 2 * V.radius * Math.tan(hF / 2), h = 2 * V.radius * Math.tan(vF / 2), border = w * 0.025;
-  V.nodes = scan.images.map((e, i) => {
+  V.nodes = cur.images.map((e, i) => {
     const yaw = e.yaw * D2R, pitch = e.pitch * D2R, roll = e.roll * D2R;
     const holder = new THREE.Object3D();
     holder.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
     // transparent: true, damit Foto und Rahmen im selben Durchgang nach renderOrder gezeichnet werden
-    // (sonst landet der halbtransparente weiße Rahmen immer über dem Foto)
     const mat = new THREE.MeshBasicMaterial({ color: 0x262626, transparent: true, opacity: 1, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-    plane.scale.set(1, 1, 1); plane.position.z = -V.radius; plane.userData.i = i;
+    plane.userData.i = i;
     const fmat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const frame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fmat);
-    const group = new THREE.Group(); group.position.z = -V.radius; group.add(frame); group.add(plane); plane.position.z = 0;
+    const group = new THREE.Group(); group.position.z = -V.radius; group.add(frame); group.add(plane);
     holder.add(group); V.scene.add(holder);
     const node = { e, i, yaw, pitch, dir: tDir(yaw, pitch), holder, group, plane, frame, mat, fmat, w, h, border, low: null, high: false };
     sizeNode(node, e.width && e.height ? e.height / e.width : h / w);
     return node;
   });
-  V.yaw = V.nodes[0].yaw; V.pitch = V.nodes[0].pitch; V.fovH = 90;
+  if (view) { V.yaw = view.yaw; V.pitch = clamp(view.pitch, -V.maxPitch, V.maxPitch); }
+  else { V.yaw = V.nodes[0].yaw; V.pitch = V.nodes[0].pitch; }
+  buildOverlays();
   resizeViewer();
-  for (const n of V.nodes) loadTex(n, V.lowPx).then(t => { if (!V.on || n.high) { t && t.dispose(); return; } n.low = t; applyTex(n, t); });
-  requestAnimationFrame(viewerLoop);
+  renderViewerUI();
+  for (const n of V.nodes) loadTex(cur, n, V.lowPx).then(t => {
+    if (!t) return;
+    if (V.token !== tok) { t.dispose(); return; }
+    n.low = t; if (!n.high || !n.mat.map) applyTex(n, t);
+  });
 }
 function sizeNode(n, aspect) { n.plane.scale.set(n.w, n.w * aspect, 1); n.frame.scale.set(n.w + 2 * n.border, n.w * aspect + 2 * n.border, 1); }
-async function loadTex(n, px) {
+async function loadTex(scan, n, px) {
   try {
-    const b = await DB.getImage(V.scan.id + '/' + n.e.file); if (!b) return null;
+    const b = await DB.getImage(scan.id + '/' + n.e.file); if (!b) return null;
     const c = await scaled(b, px); const t = new THREE.CanvasTexture(c);
     t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.userData = { aspect: c.height / c.width };
     return t;
   } catch { return null; }
 }
 function applyTex(n, t) { if (!t) return; n.mat.map = t; n.mat.color.setScalar(1); n.mat.needsUpdate = true; sizeNode(n, t.userData.aspect); }
-function closeViewer() {
-  V.on = false;
-  if (V.scene) for (const n of V.nodes) {
-    V.scene.remove(n.holder); n.plane.geometry.dispose(); n.frame.geometry.dispose(); n.mat.dispose(); n.fmat.dispose();
-    if (n.mat.map) n.mat.map.dispose(); if (n.low && n.low !== n.mat.map) n.low.dispose();
+function disposeObj(o) {
+  o.traverse(c => {
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); }
+  });
+}
+function clearScene() {
+  V.token = null;
+  if (!V.scene) return;
+  for (const n of V.nodes) {
+    V.scene.remove(n.holder);
+    const maps = new Set([n.mat.map, n.low].filter(Boolean));
+    n.mat.map = null; maps.forEach(m => m.dispose());
+    disposeObj(n.holder);
   }
   V.nodes = [];
+  clearOverlays();
 }
+function closeViewer() {
+  clearScene(); V.on = false; endMode();
+  $('viewer').classList.remove('on'); $('scan').classList.add('on');
+}
+
+// --- Bodenkreise: andere Standpunkte (antippbar) und eigene Markierungen ---
+function labelSprite(text, bg) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = '600 44px -apple-system,BlinkMacSystemFont,Roboto,sans-serif';
+  const w = Math.ceil(g.measureText(text).width) + 44; c.width = w; c.height = 72;
+  g.font = '600 44px -apple-system,BlinkMacSystemFont,Roboto,sans-serif';
+  g.fillStyle = bg; const r = 36;
+  g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, 72, r); g.arcTo(w, 72, 0, 72, r); g.arcTo(0, 72, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.fill();
+  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(text, 22, 38);
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false }));
+  sp.scale.set(0.14 * w / 72, 0.14, 1);   // ≈ 30 px hoch auf dem iPhone
+  sp.renderOrder = 2000002;
+  return sp;
+}
+function floorRing(r0, r1, color, opacity) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.renderOrder = 2000000;
+  return m;
+}
+function buildOverlays() {
+  clearOverlays();
+  const cur = V.scan, pc = V.poses[cur.id], h = camH(cur);
+  // andere Standpunkte
+  if (pc) for (const o of V.room) {
+    if (o === cur || !V.poses[o.id]) continue;
+    const po = V.poses[o.id];
+    const v = rot2(-pc.theta, [po.p[0] - pc.p[0], po.p[1] - pc.p[1]]), d = Math.hypot(v[0], v[1]);
+    const g = new THREE.Group(); g.position.copy(loc2three(v, h));
+    g.add(floorRing(0.26, 0.36, 0xffffff, 0.95));
+    const disk = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    disk.rotation.x = -Math.PI / 2; disk.renderOrder = 1999999; disk.userData.goto = o.id; g.add(disk);
+    const sp = labelSprite(`${o.label} · ${meters(d)}`, 'rgba(0,0,0,.62)'); sp.position.y = 0.25; g.add(sp);
+    V.scene.add(g);
+    const el = document.createElement('button'); el.className = 'edge glass'; el.hidden = true;
+    el.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span></span>`;
+    el.querySelector('span').textContent = o.label;
+    el.onclick = () => { if (!V.mode) switchTo(o.id); };
+    $('edges').appendChild(el);
+    V.hot.push({ id: o.id, group: g, disk, el });
+  }
+  // eigene Bodenmarkierungen (orange = Standpunkt, blau = gemeinsamer Punkt)
+  for (const r of cur.refs) {
+    const isSp = r.name[0] === '@', g = new THREE.Group();
+    g.position.copy(loc2three(floorPt(cur, r), h));
+    g.add(floorRing(0.08, 0.13, isSp ? 0xff9500 : 0x5ac8fa, 1));
+    const sp = labelSprite(isSp ? 'Standpunkt ' + labelOf(r.name.slice(1)) : r.name, isSp ? 'rgba(255,149,0,.85)' : 'rgba(10,132,200,.85)');
+    sp.scale.multiplyScalar(0.8); sp.position.y = 0.12; g.add(sp);
+    V.scene.add(g); V.marks.push(g);
+  }
+}
+function clearOverlays() {
+  for (const hs of V.hot) { V.scene.remove(hs.group); disposeObj(hs.group); hs.el.remove(); }
+  for (const g of V.marks) { V.scene.remove(g); disposeObj(g); }
+  V.hot = []; V.marks = [];
+}
+function updateEdges() {
+  const c = $('gl'), W = c.clientWidth, H = c.clientHeight;
+  for (const hs of V.hot) {
+    const p = hs.group.position.clone();
+    const pc = p.clone().applyMatrix4(V.camera.matrixWorldInverse);
+    const ndc = p.clone().project(V.camera);
+    const inside = pc.z < 0 && Math.abs(ndc.x) < 0.9 && Math.abs(ndc.y) < 0.9;
+    hs.el.hidden = inside || !!V.mode;
+    if (hs.el.hidden) continue;
+    const a = Math.atan2(pc.x, pc.y);   // 0 = oben, im Uhrzeigersinn
+    const rx = W / 2 - 46, ry = H / 2 - 150;
+    let k = 1 / Math.max(Math.abs(Math.sin(a)) / rx, Math.abs(Math.cos(a)) / ry);
+    hs.el.style.left = (W / 2 + Math.sin(a) * k) + 'px';
+    hs.el.style.top = (H / 2 - Math.cos(a) * k) + 'px';
+    hs.el.firstElementChild.style.transform = `rotate(${a}rad)`;
+  }
+}
+
 function resizeViewer() {
   const c = $('gl'), W = c.clientWidth, H = c.clientHeight; if (!W) return;
   V.renderer.setSize(W, H, false);
@@ -771,6 +1112,13 @@ function resizeViewer() {
 }
 addEventListener('resize', () => V.on && resizeViewer());
 
+function gyroQuat() {
+  // Lage des Handys → three.js (Erde z oben → y oben)
+  const m = orient;
+  const mat = new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[6], m[7], m[8], 0, -m[3], -m[4], -m[5], 0, 0, 0, 0, 1);
+  const q = new THREE.Quaternion().setFromRotationMatrix(mat);
+  return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), V.gyroOffset).multiply(q);
+}
 function viewerLoop(now) {
   if (!V.on) return;
   requestAnimationFrame(viewerLoop);
@@ -779,13 +1127,8 @@ function viewerLoop(now) {
     V.yaw = V.anim.y0 + V.anim.dy * e; V.pitch = V.anim.p0 + V.anim.dp * e;
     if (k >= 1) V.anim = null;
   }
-  if (V.gyro && orient) {
-    // Lage des Handys → three.js (Erde z oben → y oben)
-    const m = orient;
-    const mat = new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[6], m[7], m[8], 0, -m[3], -m[4], -m[5], 0, 0, 0, 0, 1);
-    const q = new THREE.Quaternion().setFromRotationMatrix(mat);
-    V.camera.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), V.gyroOffset).multiply(q));
-  } else V.camera.quaternion.copy(camQuat(V.yaw, V.pitch));
+  if (V.gyro && orient) V.camera.quaternion.copy(gyroQuat());
+  else V.camera.quaternion.copy(camQuat(V.yaw, V.pitch));
 
   const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(V.camera.quaternion);
   let best = -1, bestA = Infinity;
@@ -802,6 +1145,7 @@ function viewerLoop(now) {
   }
   if (best >= 0 && best !== V.focused) focusChanged(best);
   V.renderer.render(V.scene, V.camera);
+  updateEdges();
 }
 function dirText(e) {
   const y = Math.round(e.yaw), p = Math.round(e.pitch);
@@ -810,13 +1154,13 @@ function dirText(e) {
   return hz + (Math.abs(p) < 3 ? '' : p > 0 ? ` · ${p}° oben` : ` · ${-p}° unten`);
 }
 function focusChanged(i) {
-  V.focused = i; const n = V.nodes[i];
-  $('vinfo').querySelector('b').textContent = `Bild ${n.e.index + 1} von ${V.nodes.length}`;
+  V.focused = i; const n = V.nodes[i], scan = V.scan, tok = V.token;
+  $('vinfo').querySelector('b').textContent = (V.room.length > 1 ? scan.label + ' · ' : '') + `Bild ${n.e.index + 1} von ${V.nodes.length}`;
   $('vinfo').querySelector('span').textContent = dirText(n.e);
   V.highOrder = V.highOrder.filter(x => x !== i); V.highOrder.push(i);
   if (!n.high) {
     n.high = true;
-    loadTex(n, V.highPx).then(t => { if (!t) return; if (!V.on || !n.high) { t.dispose(); return; } applyTex(n, t); });
+    loadTex(scan, n, V.highPx).then(t => { if (!t) return; if (V.token !== tok || !n.high) { t.dispose(); return; } if (n.mat.map && n.mat.map !== n.low) n.mat.map.dispose(); applyTex(n, t); });
   }
   while (V.highOrder.length > V.maxHigh) {
     const o = V.nodes[V.highOrder.shift()]; o.high = false;
@@ -831,22 +1175,69 @@ function snapTo(i) {
 function nearestTo(dir) {
   let best = 0, bd = -2; for (const n of V.nodes) { const d = dir.dot(n.dir); if (d > bd) { bd = d; best = n.i; } } return best;
 }
-function syncFromCamera() {
+// aktuelle Blickrichtung (auch im Gyro-Modus) als Gier/Nick im Rahmen des aktuellen Standpunkts
+function viewDir() {
   const f = new THREE.Vector3(0, 0, -1).applyQuaternion(V.camera.quaternion);
-  if (Math.abs(f.y) < 0.999) V.yaw = Math.atan2(-f.x, -f.z);
-  V.pitch = clamp(Math.asin(clamp(f.y, -1, 1)), -V.maxPitch, V.maxPitch);
+  return { yaw: Math.abs(f.y) < 0.999 ? Math.atan2(-f.x, -f.z) : V.yaw, pitch: clamp(Math.asin(clamp(f.y, -1, 1)), -V.maxPitch, V.maxPitch) };
 }
+function syncFromCamera() { const d = viewDir(); V.yaw = d.yaw; V.pitch = d.pitch; }
 function toggleGyro() {
   if (!V.gyro && !orient) { toast('Keine Bewegungsdaten verfügbar'); return; }
   V.gyro = !V.gyro; V.anim = null;
   $('vgyro').classList.toggle('active', V.gyro);
   if (V.gyro) {
     // so verschieben, dass die aktuelle Blickrichtung erhalten bleibt
-    const m = orient; const fx = -m[2], fyN = -m[5];
-    const devYaw = Math.atan2(-fx, fyN); // three: x = Ost, −z = Nord
-    V.gyroOffset = V.yaw - devYaw;
+    const m = orient;
+    V.gyroOffset = V.yaw - Math.atan2(m[2], -m[5]);
   } else syncFromCamera();
 }
+
+// --- Wechsel zwischen Standpunkten (Blickrichtung bleibt erhalten) ---
+async function switchTo(id) {
+  if (V.busy || !V.scan || id === V.scan.id) return;
+  const target = V.room.find(s => s.id === id); if (!target) return;
+  V.busy = true;
+  const pc = V.poses[V.scan.id], pt = V.poses[id];
+  let view = null;
+  if (pc && pt) {
+    const d = viewDir();
+    view = { yaw: wrap(d.yaw + pc.theta - pt.theta), pitch: d.pitch };
+    if (V.gyro) V.gyroOffset += pc.theta - pt.theta;
+  } else if (V.gyro) toggleGyro();
+  const c = $('gl');
+  // leichter Zoom in Richtung des Ziels + Überblendung
+  c.style.transform = 'scale(1.12)'; c.style.opacity = '0';
+  await sleep(190);
+  buildScene(target, view);
+  c.style.transition = 'none'; c.style.transform = 'scale(.97)';
+  void c.offsetWidth;
+  c.style.transition = ''; c.style.transform = ''; c.style.opacity = '1';
+  V.busy = false;
+}
+
+function renderViewerUI() {
+  const seg = $('seg'), multi = V.room.length > 1;
+  seg.hidden = !multi || !!V.mode;
+  if (multi) {
+    seg.innerHTML = V.room.map(s => `<button data-id="${esc(s.id)}" class="${s === V.scan ? 'cur' : ''} ${V.poses[s.id] ? '' : 'unl'}">${esc(s.label)}</button>`).join('');
+    seg.querySelectorAll('button').forEach(b => b.onclick = () => switchTo(b.dataset.id));
+  }
+  const unl = V.room.filter(s => !V.poses[s.id]);
+  const man = V.room.filter(s => V.poses[s.id] && V.poses[s.id].q === 'manual' && !s.rotAdjust);
+  const bn = $('vbanner');
+  bn.hidden = !!V.mode || !multi || (!unl.length && !man.length);
+  if (!bn.hidden) {
+    bn.querySelector('span').textContent = unl.length
+      ? `${unl.map(s => s.label).join(', ')} ${unl.length === 1 ? 'ist' : 'sind'} noch nicht mit ${V.room[0].label} verknüpft.`
+      : `Ausrichtung von ${man.map(s => s.label).join(', ')} unbekannt – bitte prüfen.`;
+    $('vbannerbtn').textContent = unl.length ? 'Verknüpfen' : 'Prüfen';
+  }
+  $('vbot').hidden = !!V.mode;
+  $('mbar').hidden = !V.mode;
+  $('mcross').hidden = !V.mode || V.mode.kind !== 'mark';
+}
+
+// --- Gesten ---
 function bindViewerGestures() {
   const c = $('gl'); const pts = new Map(); let start = null, pinch0 = null, last = null, vel = { x: 0, y: 0 };
   const rpp = () => V.fovH * D2R / Math.max(c.clientWidth, 1);
@@ -861,7 +1252,7 @@ function bindViewerGestures() {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2 && pinch0) {
       const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-      V.fovH = clamp(pinch0.fov * pinch0.d / Math.max(d, 1), 40, 120); resizeViewer(); return;
+      V.fovH = clamp(pinch0.fov * pinch0.d / Math.max(d, 1), 25, 120); resizeViewer(); return;
     }
     if (pts.size === 1 && last) {
       const now = performance.now(), dx = e.clientX - last.x, dy = e.clientY - last.y, dt = Math.max(now - last.t, 1);
@@ -876,14 +1267,16 @@ function bindViewerGestures() {
     if (pts.size === 1) { const p = [...pts.values()][0]; last = { x: p.x, y: p.y, t: performance.now() }; pinch0 = null; return; }
     if (pts.size) return;
     pinch0 = null;
+    if (V.mode) { start = null; last = null; return; }   // beim Markieren frei schauen, nicht einrasten
     if (start && !start.moved && performance.now() - start.t < 400) {
-      // Tippen: mittleres Bild → Vollbild, anderes Bild → dorthin drehen
       const r = c.getBoundingClientRect();
       const ray = new THREE.Raycaster(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1 }, V.camera);
+      // zuerst Standpunkt-Kreise, dann Fotos
+      const hs = ray.intersectObjects(V.hot.map(h => h.disk));
+      if (hs.length) { switchTo(hs[0].object.userData.goto); start = null; last = null; return; }
       const hits = ray.intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
       if (hits.length) { const i = hits[0].object.userData.i; if (i === V.focused) openDetail(V.nodes[i]); else snapTo(i); }
     } else if (start) {
-      // Loslassen: mit Schwung zum nächsten Bild einrasten
       const k = 180 * rpp();
       const y = V.yaw + vel.x * k, p = clamp(V.pitch + vel.y * k, -V.maxPitch, V.maxPitch);
       snapTo(nearestTo(tDir(y, p)));
@@ -891,7 +1284,7 @@ function bindViewerGestures() {
     start = null; last = null;
   };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
-  c.addEventListener('wheel', e => { e.preventDefault(); V.fovH = clamp(V.fovH * Math.exp(e.deltaY * 0.001), 40, 120); resizeViewer(); }, { passive: false });
+  c.addEventListener('wheel', e => { e.preventDefault(); V.fovH = clamp(V.fovH * Math.exp(e.deltaY * 0.001), 25, 120); resizeViewer(); }, { passive: false });
 }
 const step = d => {
   if (!V.nodes.length) return;
@@ -901,12 +1294,190 @@ const step = d => {
 $('vprev').onclick = () => step(-1); $('vnext').onclick = () => step(1);
 $('vfull').onclick = () => V.focused >= 0 && openDetail(V.nodes[V.focused]);
 $('vgyro').onclick = toggleGyro;
-$('vclose').onclick = () => { closeViewer(); $('viewer').classList.remove('on'); $('scan').classList.add('on'); };
+$('vclose').onclick = closeViewer;
+$('vlink').onclick = openLink;
+$('vbannerbtn').onclick = openLink;
 addEventListener('keydown', e => {
+  if ($('dlg').classList.contains('on')) return;
   if ($('detail').classList.contains('on')) { if (e.key === 'Escape') $('dclose').click(); return; }
-  if (!V.on) return;
-  if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape') $('vclose').click(); else if (e.key === 'Enter') $('vfull').click();
+  if (!V.on || V.mode) return;
+  if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape') closeViewer(); else if (e.key === 'Enter') $('vfull').click();
 });
+
+// ---------------- Standpunkte verknüpfen ----------------
+async function reloadRoom() {
+  const id = V.scan.id;
+  V.room = await roomScans(V.scan.roomId);
+  V.scan = V.room.find(s => s.id === id) || V.room[0];
+  V.poses = computePoses(V.room);
+  buildOverlays(); renderViewerUI();
+}
+const statusText = s => {
+  const p = V.poses[s.id];
+  if (!p) return ['nicht verknüpft', 'warn'];
+  return ({
+    root: ['Bezugspunkt', 'ok'],
+    ok: [`verknüpft über ${p.n} Bodenpunkte ✓`, 'ok'],
+    gyro: ['verknüpft · Drehung aus dem Gyroskop', 'ok'],
+    compass: ['verknüpft · Drehung aus dem Kompass', 'warn'],
+    manual: [s.rotAdjust ? 'verknüpft · Drehung von Hand' : 'verknüpft · Drehung unbekannt', 'warn']
+  })[p.q];
+};
+function commonNames() {
+  const set = new Set();
+  for (const s of V.room) for (const r of s.refs) if (r.name[0] !== '@') set.add(r.name);
+  return [...set].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+}
+function openLink() {
+  const cur = V.scan, others = V.room.filter(s => s !== cur), body = $('linkbody');
+  if (!others.length) {
+    body.innerHTML = `<p class="foot" style="margin-top:0">Dieser Raum hat bisher nur einen Standpunkt. Stell dich an eine zweite Stelle im Raum und nimm sie auf. Danach kannst du hier zwischen beiden wechseln.</p>
+      <button class="pill orange" id="laddsp" style="width:100%">${ICON.plus} Standpunkt ${esc(nextLabel(V.room))} aufnehmen</button>`;
+    $('laddsp').onclick = async () => { await armNext(cur.roomId); closeSheet('linksheet'); closeViewer(); };
+    openSheet('linksheet'); return;
+  }
+  const has = name => cur.refs.some(r => r.name === name);
+  const xBtn = name => `<button class="lbtn x" data-del="${esc(name)}" aria-label="Markierung löschen">${ICON.trash}</button>`;
+  let h = `<div class="grp">${V.room.map(s => { const [t, c] = statusText(s); return `<div class="lrow"><div class="tx"><b>Standpunkt ${esc(s.label)}</b>${s === cur ? ' <small style="display:inline">(hier)</small>' : ''}<small class="${c}">${esc(t)}</small></div></div>`; }).join('')}</div>`;
+  h += `<h3>In ${esc(cur.label)} markieren</h3><div class="grp">`;
+  for (const o of others) {
+    const n = '@' + o.id;
+    h += `<div class="lrow"><div class="tx">Standpunkt ${esc(o.label)} am Boden<small>${has(n) ? 'markiert' : 'wenn du ihn von hier siehst'}</small></div>${has(n) ? xBtn(n) : ''}<button class="lbtn ${has(n) ? '' : 'or'}" data-mark="${esc(n)}">${has(n) ? 'Neu' : 'Markieren'}</button></div>`;
+  }
+  for (const n of commonNames()) {
+    const where = V.room.filter(s => s.refs.some(r => r.name === n)).map(s => s.label).join(', ');
+    h += `<div class="lrow"><div class="tx">Gemeinsamer Punkt ${esc(n)}<small>markiert in ${esc(where)}</small></div>${has(n) ? xBtn(n) : ''}<button class="lbtn ${has(n) ? '' : 'or'}" data-mark="${esc(n)}">${has(n) ? 'Neu' : 'Hier markieren'}</button></div>`;
+  }
+  h += `<div class="lrow"><div class="tx">Neuer gemeinsamer Bodenpunkt<small>für Räume, in denen man den anderen Standpunkt nicht sieht (z. B. L-Form)</small></div><button class="lbtn" data-new="1">Anlegen</button></div></div>`;
+  const p = V.poses[cur.id];
+  if (p && ['gyro', 'compass', 'manual'].includes(p.q)) {
+    h += `<h3>Ausrichtung</h3><div class="grp"><div class="lrow"><div class="tx">Drehung von ${esc(cur.label)} feinjustieren<small>Nötig, wenn nur ein Bodenpunkt markiert ist und Gyroskop/Kompass danebenliegen.</small></div><button class="lbtn" data-rot="1">Justieren</button></div></div>`;
+  }
+  h += `<p class="foot" style="margin-top:12px">Am genauesten: in jedem Standpunkt den jeweils anderen markieren oder zwei gemeinsame Bodenpunkte. Dann ist auch die Drehung exakt bestimmt. Entfernungen beruhen auf der Kamerahöhe (${camH(cur).toFixed(2).replace('.', ',')} m).</p>`;
+  if (V.room.length > 1) h += `<button class="dangerlink" data-delsp="1">Standpunkt ${esc(cur.label)} löschen</button>`;
+  body.innerHTML = h;
+  body.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.mark) { closeSheet('linksheet'); startMark(b.dataset.mark); }
+    else if (b.dataset.new) {
+      const used = new Set(commonNames()); let i = 1; while (used.has('P' + i)) i++;
+      closeSheet('linksheet'); startMark('P' + i);
+    } else if (b.dataset.del) {
+      cur.refs = cur.refs.filter(r => r.name !== b.dataset.del); await DB.putScan(cur); await reloadRoom(); openLink();
+    } else if (b.dataset.rot) { closeSheet('linksheet'); startRotate(); }
+    else if (b.dataset.delsp) {
+      if (!(await dlg(`Standpunkt ${cur.label} mit ${cur.images.length} Fotos löschen?`, { ok: 'Löschen', danger: true }))) return;
+      closeSheet('linksheet');
+      for (const s of V.room) if (s !== cur && s.refs.some(r => r.name === '@' + cur.id)) { s.refs = s.refs.filter(r => r.name !== '@' + cur.id); await DB.putScan(s); }
+      await DB.delScan(cur);
+      const rest = V.room.filter(s => s !== cur);
+      openViewer(rest[0]);
+    }
+  };
+  openSheet('linksheet');
+}
+
+// Vorschaubild: wo liegt der Punkt in einem Foto des anderen Standpunkts?
+async function refThumb(s, r) {
+  try {
+    const want = tDir(r.yaw, r.pitch); let best = null, bd = -2;
+    for (const e of s.images) { const d = tDir(e.yaw * D2R, e.pitch * D2R).dot(want); if (d > bd) { bd = d; best = e; } }
+    if (!best) return null;
+    const blob = await DB.getImage(s.id + '/' + best.file); if (!blob) return null;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(best.pitch * D2R, best.yaw * D2R, best.roll * D2R, 'YXZ')).conjugate();
+    const v = want.clone().applyQuaternion(q); if (v.z >= 0) return null;
+    const bmp = await createImageBitmap(blob);
+    const th = Math.tan(s.horizontalFOV * D2R / 2), tv = Math.tan(s.verticalFOV * D2R / 2);
+    const px = (0.5 + v.x / -v.z / th / 2) * bmp.width, py = (0.5 - v.y / -v.z / tv / 2) * bmp.height;
+    const size = Math.round(Math.min(bmp.width, bmp.height) * 0.45), out = 240;
+    const c = document.createElement('canvas'); c.width = c.height = out; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, out, out);
+    g.drawImage(bmp, px - size / 2, py - size / 2, size, size, 0, 0, out, out); bmp.close && bmp.close();
+    g.strokeStyle = '#5ac8fa'; g.lineWidth = 4; g.beginPath(); g.arc(out / 2, out / 2, 22, 0, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.moveTo(out / 2, out / 2 - 34); g.lineTo(out / 2, out / 2 - 12); g.moveTo(out / 2, out / 2 + 12); g.lineTo(out / 2, out / 2 + 34);
+    g.moveTo(out / 2 - 34, out / 2); g.lineTo(out / 2 - 12, out / 2); g.moveTo(out / 2 + 12, out / 2); g.lineTo(out / 2 + 34, out / 2); g.stroke();
+    return c.toDataURL('image/jpeg', 0.85);
+  } catch { return null; }
+}
+
+function startMark(name) {
+  const cur = V.scan, isSp = name[0] === '@';
+  const other = isSp ? labelOf(name.slice(1)) : null;
+  const src = !isSp ? V.room.find(s => s !== cur && s.refs.some(r => r.name === name)) : null;
+  V.mode = { kind: 'mark', name };
+  if (V.anim) V.anim = null;
+  const title = isSp ? `Standpunkt ${other} markieren` : `Gemeinsamer Punkt ${name}`;
+  const hint = isSp ? `Richte das Fadenkreuz auf die Stelle am Boden, an der du für ${other} gestanden hast. Zum genauen Zielen mit zwei Fingern zoomen.`
+    : src ? `Richte das Fadenkreuz auf dieselbe Stelle wie im Bild links (aus ${src.label}).`
+    : 'Wähle eine markante Stelle am Boden, die man auch vom anderen Standpunkt sieht, z. B. eine Raumecke, einen Türanschlag oder ein Tischbein.';
+  $('mbar').innerHTML = `<div class="t"><img id="mref" alt="" hidden><div><b></b><span></span></div></div>
+    <div class="row"><button class="pill glass" id="mcancel">Abbrechen</button><button class="pill orange" id="mok">Hier markieren</button></div>`;
+  $('mbar').querySelector('b').textContent = title;
+  $('mbar').querySelector('span').textContent = hint;
+  $('mcancel').onclick = endMode;
+  $('mok').onclick = () => confirmMark(name);
+  if (src) refThumb(src, src.refs.find(r => r.name === name)).then(u => { if (u && V.mode && V.mode.name === name) { $('mref').src = u; $('mref').hidden = false; } });
+  // Blick auf den Boden richten, falls er gerade nach oben geht
+  if (!V.gyro && V.pitch > -0.3) V.anim = { t0: performance.now(), y0: V.yaw, p0: V.pitch, dy: 0, dp: -0.6 - V.pitch };
+  renderViewerUI();
+}
+function endMode() { V.mode = null; $('mbar').innerHTML = ''; renderViewerUI(); }
+
+async function confirmMark(name) {
+  const d = viewDir();
+  if (d.pitch > -3 * D2R) { toast('Bitte auf eine Stelle am Boden zielen (unterhalb des Horizonts).'); return; }
+  const cur = V.scan;
+  cur.refs = cur.refs.filter(r => r.name !== name).concat({ name, yaw: d.yaw, pitch: d.pitch });
+  await DB.putScan(cur);
+  endMode();
+  await reloadRoom();
+  afterMark(name);
+}
+async function afterMark(name) {
+  const cur = V.scan;
+  if (name[0] === '@') {
+    const o = V.room.find(s => s.id === name.slice(1)); if (!o) return;
+    const back = '@' + cur.id;
+    if (!o.refs.some(r => r.name === back) && pairsOf(cur, o).length < 2) {
+      const go = await dlg(`Standpunkt ${o.label} ist markiert. Für eine exakte Ausrichtung jetzt auch in ${o.label} den Standpunkt ${cur.label} markieren?`, { ok: `Zu ${o.label}`, cancel: 'Später' });
+      if (go) { await switchTo(o.id); startMark(back); return; }
+    }
+  } else {
+    const missing = V.room.filter(s => s !== cur && !s.refs.some(r => r.name === name));
+    if (missing.length) {
+      const o = missing.find(s => !V.poses[s.id]) || missing[0];
+      const go = await dlg(`Punkt ${name} ist gesetzt. Jetzt dieselbe Stelle in ${o.label} markieren?`, { ok: `Zu ${o.label}`, cancel: 'Später' });
+      if (go) { await switchTo(o.id); startMark(name); return; }
+    }
+  }
+  const p = V.poses[cur.id], linked = V.room.every(s => V.poses[s.id]);
+  toast(linked ? (V.room.every(s => ['root', 'ok', 'gyro'].includes(V.poses[s.id].q)) ? 'Standpunkte verknüpft ✓' : 'Verknüpft – Drehung bitte über „Standpunkte“ prüfen.') : 'Markierung gespeichert');
+}
+
+// Drehung von Hand: Blickrichtung im Raum bleibt fest, das Bild dreht sich darunter
+function startRotate() {
+  const cur = V.scan, p = V.poses[cur.id]; if (!p) return;
+  const parent = labelOf(p.parent);
+  V.mode = { kind: 'rotate' };
+  if (V.gyro) toggleGyro();
+  const start = cur.rotAdjust || 0;
+  $('mbar').innerHTML = `<div class="t"><div><b>Ausrichtung von ${esc(cur.label)}</b><span>Schau in ${esc(parent)} auf ein markantes Objekt und wechsle hierher. Dreh dann am Regler, bis dasselbe Objekt wieder in der Bildmitte ist.</span></div></div>
+    <div class="row"><input type="range" id="mrot" min="-180" max="180" step="0.5" style="flex:1"><b id="mrotv" style="width:56px;text-align:right;font-variant-numeric:tabular-nums"></b></div>
+    <div class="row"><button class="pill glass" id="mcancel">Abbrechen</button><button class="pill orange" id="mok">Fertig</button></div>`;
+  const r = $('mrot'), show = () => $('mrotv').textContent = Math.round((cur.rotAdjust || 0) * R2D) + '°';
+  r.value = (start * R2D).toFixed(1); show();
+  // Blickrichtung im Raum = V.yaw + θ. Ändert sich θ, wird V.yaw gegengedreht.
+  let prevTheta = p.theta;
+  const apply = v => {
+    cur.rotAdjust = v; V.poses = computePoses(V.room);
+    const nt = V.poses[cur.id].theta; V.yaw -= nt - prevTheta; prevTheta = nt;
+    buildOverlays(); show();
+  };
+  r.oninput = () => apply(+r.value * D2R);
+  $('mcancel').onclick = () => { apply(start); endMode(); };
+  $('mok').onclick = async () => { await DB.putScan(cur); endMode(); await reloadRoom(); toast('Ausrichtung gespeichert'); };
+  renderViewerUI();
+}
 
 // ---------------- Vollbild mit Zoom ----------------
 const Dt = { url: null, n: null, s: 1, x: 0, y: 0, base: 1, iw: 0, ih: 0 };
@@ -919,7 +1490,7 @@ async function openDetail(n) {
   img.src = Dt.url;
   const d = n.e.date ? new Date(n.e.date).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'medium' }) : '';
   $('dinfo').innerHTML = '<b style="display:block;font-size:16px"></b><span></span>';
-  $('dinfo').querySelector('b').textContent = `Bild ${n.e.index + 1} · ${dirText(n.e)}`;
+  $('dinfo').querySelector('b').textContent = (V.room.length > 1 ? V.scan.label + ' · ' : '') + `Bild ${n.e.index + 1} · ${dirText(n.e)}`;
   $('dinfo').querySelector('span').textContent = d;
   $('detail').classList.add('on');
 }
@@ -972,6 +1543,8 @@ $('dshare').onclick = async () => {
 // Los
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('starterr').textContent = 'Dieser Browser bietet keinen Kamerazugriff (oder die Seite ist nicht über https:// geöffnet).';
 requestAnimationFrame(tick);
+// Testzugang (nur für automatische Tests)
+window.__rs = { computePoses, solvePair, pairsOf, floorPt, openViewer, switchTo, V, DB };
 }
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
