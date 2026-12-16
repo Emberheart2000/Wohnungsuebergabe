@@ -38,6 +38,15 @@ svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap
 #shutter{width:76px;height:76px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
 #shutter i{width:62px;height:62px;border-radius:50%;background:#fff;display:block}
 #shutter:disabled{opacity:1}#shutter:disabled i{opacity:.3}
+/* Einzelbild-Auslöser: weißer Ring mit rotem Schein */
+#shot{width:76px;height:76px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 16px 5px rgba(255,59,48,.85),inset 0 0 12px 3px rgba(255,59,48,.65);transition:transform .1s}
+#shot:active{transform:scale(.92)}
+.modes{display:flex;justify-content:center;gap:26px;margin-bottom:14px;font-size:15px;font-weight:600;letter-spacing:.02em}
+.modes button{padding:8px 4px;color:rgba(255,255,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.modes button.on{color:var(--or)}
+.modes button:disabled{opacity:.35}
+.cnt{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;flex:none;font-variant-numeric:tabular-nums}
+.cnt small{display:block;font-size:10px;font-weight:600;color:#d1d1d6;margin-top:-4px}
 .armed{display:flex;align-items:center;gap:10px;border-radius:14px;padding:8px 8px 8px 14px;margin-bottom:12px;font-size:14px}
 .armed span{flex:1}
 .armed button{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.15);display:grid;place-items:center}
@@ -314,7 +323,7 @@ const DB = (() => {
     async delScan(s) {
       await tx(['scans', 'images'], 'readwrite', t => {
         t.objectStore('scans').delete(s.id);
-        for (const e of s.images) t.objectStore('images').delete(s.id + '/' + e.file);
+        for (const e of s.images.concat(s.extras || [])) t.objectStore('images').delete(s.id + '/' + e.file);
       });
     }
   };
@@ -324,7 +333,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 // ---------------- Räume & Standpunkte ----------------
 // Ein Raum ist eine Gruppe von Scans (Standpunkten) mit gleicher roomId. Ältere Scans ohne roomId bilden je einen Raum.
 const SESSION = Math.random().toString(36).slice(2);
-const norm = s => { if (!s) return s; if (!s.roomId) s.roomId = s.id; if (!s.label) s.label = 'A'; if (!s.refs) s.refs = []; return s; };
+const norm = s => { if (!s) return s; if (!s.roomId) s.roomId = s.id; if (!s.label) s.label = 'A'; if (!s.refs) s.refs = []; if (!s.extras) s.extras = []; return s; };
 const fmtDate = iso => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 const roomTitle = list => (list.find(s => s.roomName) || {}).roomName || ('Raum vom ' + fmtDate(list[0].created));
 const byLabel = (a, b) => a.label.length - b.label.length || a.label.localeCompare(b.label);
@@ -518,7 +527,8 @@ function cameraFOV() {
 const S = {
   phase: 'idle', targets: [], startYaw: 0, activeID: null, holdStart: null, holdProgress: 0,
   lastFwd: null, lastT: 0, speed: 0, capturing: false, lastCaptured: null, scan: null,
-  aligned: false, canManual: false, hint: '', next: null   // next: vorgemerkter weiterer Standpunkt {roomId, roomName, label, title}
+  aligned: false, canManual: false, hint: '', next: null,  // next: vorgemerkter weiterer Standpunkt {roomId, roomName, label, title}
+  mode: 'sphere'          // 'sphere' = Kugel-Scan, 'single' = Einzelbilder (Detailfotos verdeckter Bereiche)
 };
 const overlay = $('overlay'), ctx = overlay.getContext('2d');
 let audioCtx = null;
@@ -528,7 +538,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 
 function renderBottom() {
   const b = $('bot'); const c = S.targets.filter(t => t.captured).length;
-  $('prog').hidden = S.phase === 'idle';
+  $('prog').hidden = S.phase === 'idle' || S.mode === 'single';
   $('count').textContent = (S.scan && S.scan.label !== 'A' ? S.scan.label + ' · ' : '') + c + ' / ' + S.targets.length;
   $('bar').firstElementChild.style.width = (S.targets.length ? 100 * c / S.targets.length : 0) + '%';
   if (S.phase === 'idle') {
@@ -540,26 +550,50 @@ function renderBottom() {
     $('bhome').onclick = goHome;
     $('bstart').onclick = startScan;
     if (S.next) $('bdisarm').onclick = goHome;
-  } else if (S.phase === 'scanning') {
-    b.innerHTML = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bundo" aria-label="Rückgängig" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
-      <button id="shutter" aria-label="Auslösen" disabled><i></i></button>
-      <button class="pill glass" id="bdone" style="flex:none;width:84px;padding:0">Fertig</button></div>`;
-    $('bundo').onclick = undoLast;
-    $('shutter').onclick = manualShoot;
-    $('bdone').onclick = finish;
   } else {
-    b.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px">
-      <button class="pill green" id="bview" ${c ? '' : 'disabled'}>${ICON.globe} Ansehen</button>
-      <button class="pill orange" id="bmore" ${c ? '' : 'disabled'}>${ICON.plus} Weiterer Standpunkt im Raum</button>
-      <div class="row"><button class="circle glass" id="bundo2" aria-label="Letztes Foto wiederholen" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
-      <button class="pill glass" id="bshare" ${c ? '' : 'disabled'}>${ICON.share} Teilen</button>
-      <button class="pill glass" id="bnew">Zur Übersicht</button></div></div>`;
-    $('bview').onclick = async () => openViewer(await DB.getScan(S.scan.id));
-    $('bmore').onclick = async () => { await armNext(S.scan.roomId); reset(); };
-    $('bshare').onclick = async () => shareRoom(await roomScans(S.scan.roomId));
-    $('bnew').onclick = goHome;
-    $('bundo2').onclick = undoLast;
+    // Umschalter wie in der Kamera-App: Sphäre | Einzelbild (erst, wenn die Kugel mindestens ein Foto hat)
+    const canSingle = !!(S.scan && S.scan.images.length);
+    if (S.mode === 'single' && !canSingle) S.mode = 'sphere';
+    const modes = `<div class="modes"><button data-mode="sphere" class="${S.mode === 'sphere' ? 'on' : ''}">Sphäre</button><button data-mode="single" class="${S.mode === 'single' ? 'on' : ''}" ${canSingle ? '' : 'disabled'}>Einzelbild</button></div>`;
+    const nDet = S.scan ? S.scan.extras.length : 0;
+    let body;
+    if (S.mode === 'single') {
+      body = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bview2" aria-label="Ansehen">${ICON.globe}</button>
+        <button id="shot" aria-label="Detailfoto aufnehmen"></button>
+        <div class="cnt glass" aria-label="Detailfotos"><div>${nDet}<small>Detail</small></div></div></div>`;
+    } else if (S.phase === 'scanning') {
+      body = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bundo" aria-label="Rückgängig" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
+        <button id="shutter" aria-label="Auslösen" ${S.canManual ? '' : 'disabled'}><i></i></button>
+        <button class="pill glass" id="bdone" style="flex:none;width:84px;padding:0">Fertig</button></div>`;
+    } else {
+      const open = S.targets.filter(t => !t.captured).length;
+      body = `<div style="display:flex;flex-direction:column;gap:12px">
+        <button class="pill green" id="bview" ${c ? '' : 'disabled'}>${ICON.globe} Ansehen</button>
+        <button class="pill orange" id="bmore" ${c ? '' : 'disabled'}>${ICON.plus} Weiterer Standpunkt im Raum</button>
+        <div class="row">${open ? `<button class="pill glass" id="bresume">${ICON.cam} Fortsetzen</button>` : ''}
+        <button class="pill glass" id="bnew">Zur Übersicht</button></div></div>`;
+    }
+    b.innerHTML = modes + body;
+    b.querySelectorAll('[data-mode]').forEach(x => x.onclick = () => setMode(x.dataset.mode));
+    const on = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+    on('bundo', undoLast); on('shutter', manualShoot); on('bdone', finish);
+    on('shot', captureSingle);
+    on('bview', async () => openViewer(await DB.getScan(S.scan.id)));
+    on('bview2', async () => openViewer(await DB.getScan(S.scan.id)));
+    on('bmore', async () => { await armNext(S.scan.roomId); reset(); });
+    on('bresume', resumeScan);
+    on('bnew', goHome);
   }
+}
+function setMode(m) {
+  if (m === S.mode || !S.scan || (m === 'single' && !S.scan.images.length)) return;
+  S.mode = m; S.holdStart = null; S.holdProgress = 0; S.activeID = null; S.canManual = false;
+  lastActivity = performance.now();
+  renderBottom();
+}
+function resumeScan() {
+  S.phase = 'scanning'; S.mode = 'sphere'; S.activeID = null;
+  requestWakeLock(); resumeCamera(); renderBottom();
 }
 async function armNext(roomId) {
   const list = await roomScans(roomId);
@@ -584,7 +618,7 @@ async function startScan() {
   S.scan = {
     id: name, created: d.toISOString(), horizontalFOV: fov.h * R2D, verticalFOV: fov.v * R2D, overlap: settings.overlap, images: [],
     roomId: room.roomId, roomName: room.roomName, label: room.label, refs: [],
-    camHeight: settings.camHeight, session: SESSION, startYaw: pose.yaw, compass: compassNow
+    camHeight: settings.camHeight, session: SESSION, startYaw: pose.yaw, compass: compassNow, extras: []
   };
   S.next = null;
   await DB.putScan(S.scan);
@@ -596,12 +630,14 @@ async function startScan() {
 
 function finish() {
   S.phase = 'finished'; S.holdProgress = 0;
-  setHint(`Fertig! ${S.targets.filter(t => t.captured).length} Fotos gespeichert.`);
+  S.mode = 'sphere';
+  const nDone = S.targets.filter(t => t.captured).length;
+  setHint(`Fertig! ${nDone} ${nDone === 1 ? 'Foto' : 'Fotos'} gespeichert. Verdeckte Stellen? Unten zu „Einzelbild“ wechseln.`);
   releaseWakeLock();
   renderBottom();
 }
 function reset() {
-  S.phase = 'idle'; S.targets = []; S.scan = null; S.lastCaptured = null; S.activeID = null;
+  S.phase = 'idle'; S.targets = []; S.scan = null; S.lastCaptured = null; S.activeID = null; S.mode = 'sphere';
   releaseWakeLock(); renderBottom();
 }
 function manualShoot() { if (S.phase === 'scanning' && S.canManual && S.activeID != null) capture(S.activeID); }
@@ -653,6 +689,36 @@ async function capture(id) {
   } finally { S.capturing = false; }
 }
 
+// Detailfoto (Einzelbild): freie Aufnahme, Richtung relativ zum Scan-Start wird mitgespeichert
+async function captureSingle() {
+  if (S.capturing || !S.scan || !video.videoWidth) return;
+  if (!(await resumeCamera())) return;
+  S.capturing = true; lastActivity = performance.now();
+  const pose = orient ? poseOf(orient) : null;
+  const f = $('flash'); f.style.opacity = .6; setTimeout(() => f.style.opacity = 0, 120);
+  beep();
+  try {
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', P.jpegQuality));
+    c.width = c.height = 1;
+    if (!blob) throw new Error('kein Bild');
+    const n = S.scan.extras.reduce((m, e) => Math.max(m, e.index), 0) + 1;
+    const entry = {
+      index: n, file: 'Detail_' + String(n).padStart(3, '0') + '.jpg',
+      yaw: pose ? wrap(pose.yaw - S.startYaw) * R2D : null, pitch: pose ? pose.pitch * R2D : null, roll: pose ? pose.roll * R2D : null,
+      date: new Date().toISOString(), width: video.videoWidth, height: video.videoHeight
+    };
+    await DB.putImage(S.scan.id + '/' + entry.file, blob);
+    S.scan.extras.push(entry);
+    await DB.putScan(S.scan);
+    renderBottom();
+  } catch (e) {
+    setHint('Speichern fehlgeschlagen – bitte erneut versuchen.');
+  } finally { S.capturing = false; }
+}
+
 function beep() {
   if (!settings.sound || !audioCtx) return;
   try {
@@ -681,7 +747,7 @@ function tick(now) {
   ctx.clearRect(0, 0, W, H);
   if (camStarted && !stream) { if (!resuming) setHint('Kamera pausiert – tippe auf „Fortsetzen“.'); return; }
   // nach längerer Untätigkeit Kamera abschalten
-  if (camStarted && stream && !S.capturing && now - lastActivity > (S.phase === 'scanning' ? SCAN_IDLE_MS : IDLE_MS)) { stopCamera(true); return; }
+  if (camStarted && stream && !S.capturing && now - lastActivity > (S.phase === 'scanning' || S.mode === 'single' ? SCAN_IDLE_MS : IDLE_MS)) { stopCamera(true); return; }
   if (!orient || !video.videoWidth) return;
   if (now - orientTime > 1500) { setHint('Keine Bewegungsdaten vom Gerät.'); return; }
 
@@ -692,6 +758,14 @@ function tick(now) {
   const f = (vw / 2) / Math.tan(fov.h / 2) * s;
   const cx = W / 2, cy = H / 2;
 
+  if (S.mode === 'single') {
+    const t1 = now / 1000;
+    if (S.lastFwd && t1 > S.lastT && angDeg(S.lastFwd, pose.fwd) / (t1 - S.lastT) > 3) lastActivity = now;
+    S.lastFwd = pose.fwd; S.lastT = t1;
+    const n = S.scan ? S.scan.extras.length : 0;
+    setHint(`Einzelbild: Fotografiere Stellen, die vom Standpunkt aus verdeckt sind, z. B. hinter Möbeln. ${n === 1 ? '1 Detailfoto' : n + ' Detailfotos'} gespeichert.`);
+    return;
+  }
   if (S.phase !== 'scanning') {
     if (S.phase === 'idle') setHint(S.next ? `Stell dich an die Stelle für Standpunkt ${S.next.label} und tippe auf „Standpunkt ${S.next.label} scannen“.` : 'Stell dich in die Raummitte und tippe auf „Scan starten“.');
     drawCrosshair(cx, cy, 0, false);
@@ -807,6 +881,15 @@ async function permit() {
   }
 }
 $('go').onclick = permit;
+{
+  let sw = null;
+  $('scan').addEventListener('pointerdown', e => { sw = e.target.closest('button') ? null : { x: e.clientX, y: e.clientY }; });
+  $('scan').addEventListener('pointerup', e => {
+    if (!sw || S.phase === 'idle') return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 50) setMode(dx < 0 ? 'single' : 'sphere');
+  });
+}
 $('startback').onclick = () => goHome();
 
 // ---------------- Bildschirme ----------------
@@ -882,13 +965,13 @@ async function renderHome() {
   if (!rooms.length) { list.innerHTML = '<div class="empty">Noch keine Räume gescannt.<br>Tippe unten auf „Neuer Raum“.</div>'; return; }
   list.textContent = '';
   for (const room of rooms) {
-    const photos = room.reduce((n, s) => n + s.images.length, 0);
+    const photos = room.reduce((n, s) => n + s.images.length, 0), details = room.reduce((n, s) => n + s.extras.length, 0);
     const row = document.createElement('div'); row.className = 'room';
     row.innerHTML = `<div class="ph"></div><div class="body"><b></b><small></small>
       <div class="line"><div class="chips">${room.map(s => `<button class="chip" data-open="${esc(s.id)}">${esc(s.label)}</button>`).join('')}<button class="chip add" data-a="add" aria-label="Standpunkt hinzufügen">+</button></div>
       <div class="acts"><button data-a="ren" aria-label="Umbenennen">${ICON.pen}</button><button data-a="share" aria-label="Teilen">${ICON.share}</button><button data-a="zip" aria-label="ZIP">${ICON.zip}</button><button data-a="del" aria-label="Löschen">${ICON.trash}</button></div></div></div>`;
     row.querySelector('b').textContent = roomTitle(room);
-    row.querySelector('small').textContent = `${room.length} ${room.length === 1 ? 'Standpunkt' : 'Standpunkte'} · ${photos} ${photos === 1 ? 'Foto' : 'Fotos'}`;
+    row.querySelector('small').textContent = `${room.length} ${room.length === 1 ? 'Standpunkt' : 'Standpunkte'} · ${photos} ${photos === 1 ? 'Foto' : 'Fotos'}${details ? ` · ${details} ${details === 1 ? 'Detailfoto' : 'Detailfotos'}` : ''}`;
     row.addEventListener('click', async e => {
       const btn = e.target.closest('button');
       if (!btn) { openViewer(room[0]); return; }
@@ -901,7 +984,7 @@ async function renderHome() {
       } else if (act === 'share') shareRoom(room);
       else if (act === 'zip') downloadZip(room);
       else if (act === 'del') {
-        if (await dlg(`„${roomTitle(room)}“ löschen? Alle ${photos} Fotos werden aus dem Browser entfernt.`, { ok: 'Löschen', danger: true })) {
+        if (await dlg(`„${roomTitle(room)}“ löschen? Alle ${photos + details} Fotos werden aus dem Browser entfernt.`, { ok: 'Löschen', danger: true })) {
           for (const s of room) await DB.delScan(s);
           renderHome();
         }
@@ -929,7 +1012,9 @@ async function scaled(blob, px) {
 function metadataOf(s) {
   return JSON.stringify({
     created: s.created, horizontalFOV: s.horizontalFOV, verticalFOV: s.verticalFOV, overlap: s.overlap,
-    images: s.images.map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, targetPitch: e.targetPitch, targetYaw: e.targetYaw, yaw: e.yaw }))
+    images: s.images.map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, targetPitch: e.targetPitch, targetYaw: e.targetYaw, yaw: e.yaw })),
+    // Detailfotos: freie Aufnahmen verdeckter Bereiche, meist von einem anderen Ort aus; Richtung nur ungefähr
+    details: (s.extras || []).map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, yaw: e.yaw }))
   }, null, 2);
 }
 const safeName = s => s.replace(/[^\p{L}\p{N} ._-]+/gu, '_').trim() || 'Raum';
@@ -955,7 +1040,7 @@ function roomJSON(room) {
 }
 async function roomFiles(room) {
   const files = [];
-  for (const s of room) for (const e of s.images) {
+  for (const s of room) for (const e of s.images.concat(s.extras || [])) {
     const b = await DB.getImage(s.id + '/' + e.file);
     if (b) files.push(new File([b], (room.length > 1 ? s.label + '_' : '') + e.file, { type: 'image/jpeg' }));
   }
@@ -1000,7 +1085,7 @@ async function downloadZip(room) {
   const base = safeName(roomTitle(room)), enc = new TextEncoder(), entries = [];
   for (const s of room) {
     const dir = base + '/' + s.label + '_' + s.id + '/';
-    for (const e of s.images) { const b = await DB.getImage(s.id + '/' + e.file); if (b) entries.push({ name: dir + e.file, data: new Uint8Array(await b.arrayBuffer()) }); }
+    for (const e of s.images.concat(s.extras || [])) { const b = await DB.getImage(s.id + '/' + e.file); if (b) entries.push({ name: dir + e.file, data: new Uint8Array(await b.arrayBuffer()) }); }
     entries.push({ name: dir + 'metadata.json', data: enc.encode(metadataOf(s)) });
   }
   entries.push({ name: base + '/raum.json', data: enc.encode(roomJSON(room)) });
@@ -1012,7 +1097,7 @@ async function downloadZip(room) {
 // ---------------- Kugelansicht (SphereViewer.swift) ----------------
 const V = {
   radius: 10, maxScale: 1.6, focusRadius: 22 * D2R, dimmed: 0.6, lowPx: 512, highPx: 1600, maxHigh: 4, maxPitch: Math.PI / 2 - 0.001,
-  on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
+  on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], dets: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
   anim: null, gyro: false, gyroOffset: 0, renderer: null, scene: null, camera: null, token: null, mode: null, busy: false
 };
 // Richtung im three.js-Raum (y oben, Blick bei 0/0 = −z, Gier positiv = links)
@@ -1151,6 +1236,14 @@ function buildOverlays() {
     V.scene.add(g);
     V.hot.push({ id: o.id, group: g, disk });
   }
+  // Detailfotos: Ring mit rotem Schein in Aufnahmerichtung, antippbar
+  for (const e of cur.extras || []) {
+    if (e.yaw == null) continue;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: detailTex(), depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false }));
+    sp.scale.set(0.12, 0.12, 1); sp.renderOrder = 2000003;
+    sp.position.copy(tDir(e.yaw * D2R, e.pitch * D2R).multiplyScalar(V.radius * 0.9));
+    V.scene.add(sp); V.dets.push({ e, sp });
+  }
   // eigene Bodenmarkierungen (orange = Standpunkt, blau = gemeinsamer Punkt)
   for (const r of cur.refs) {
     const isSp = r.name[0] === '@', g = new THREE.Group();
@@ -1166,7 +1259,30 @@ function buildOverlays() {
 function clearOverlays() {
   for (const hs of V.hot) { V.scene.remove(hs.group); disposeObj(hs.group); }
   for (const g of V.marks) { V.scene.remove(g); disposeObj(g); }
-  V.hot = []; V.marks = [];
+  for (const d of V.dets) { V.scene.remove(d.sp); d.sp.material.dispose(); }   // Textur wird geteilt
+  V.hot = []; V.marks = []; V.dets = [];
+}
+let detTex = null;
+function detailTex() {
+  if (detTex) return detTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.shadowColor = 'rgba(255,59,48,1)'; g.shadowBlur = 18;
+  g.strokeStyle = '#fff'; g.lineWidth = 9;
+  for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(64, 64, 38, 0, 2 * Math.PI); g.stroke(); }
+  detTex = new THREE.CanvasTexture(c); detTex.minFilter = THREE.LinearFilter; detTex.generateMipmaps = false;
+  return detTex;
+}
+// Welches Detailfoto liegt unter dem Finger? (~40 px Spielraum)
+function detAt(x, y, W, H) {
+  let best = null, bd = 40;
+  for (const d of V.dets) {
+    const p = d.sp.position.clone();
+    if (p.clone().applyMatrix4(V.camera.matrixWorldInverse).z >= 0) continue;
+    const v = p.project(V.camera);
+    const dist = Math.hypot((v.x + 1) / 2 * W - x, (1 - v.y) / 2 * H - y);
+    if (dist < bd) { bd = dist; best = d.e; }
+  }
+  return best;
 }
 // Welcher Standpunkt-Kreis liegt unter dem Finger? Prüft Kreis und Beschriftung mit ~52 px Spielraum.
 function hotAt(x, y, W, H) {
@@ -1357,8 +1473,10 @@ function bindViewerGestures() {
       // zuerst Standpunkt-Kreise (großzügig, auf dem Bildschirm gemessen), dann Fotos
       const hid = hotAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
       if (hid) { switchTo(hid); start = null; last = null; return; }
+      const det = detAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      if (det) { openDetailExtra(det); start = null; last = null; return; }
       const hits = ray.intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
-      if (hits.length) { const i = hits[0].object.userData.i; if (i === V.focused) openDetail(V.nodes[i]); else snapTo(i); }
+      if (hits.length) { const i = hits[0].object.userData.i; if (i === V.focused) openDetailNode(V.nodes[i]); else snapTo(i); }
     } else if (start) {
       const k = 180 * rpp();
       const y = V.yaw + vel.x * k, p = clamp(V.pitch + vel.y * k, -V.maxPitch, V.maxPitch);
@@ -1375,7 +1493,7 @@ const step = d => {
   snapTo(order[(k + d + order.length) % order.length].i);
 };
 $('vprev').onclick = () => step(-1); $('vnext').onclick = () => step(1);
-$('vfull').onclick = () => V.focused >= 0 && openDetail(V.nodes[V.focused]);
+$('vfull').onclick = () => V.focused >= 0 && openDetailNode(V.nodes[V.focused]);
 $('vgyro').onclick = toggleGyro;
 $('vclose').onclick = closeViewer;
 $('vlink').onclick = openLink;
@@ -1563,17 +1681,19 @@ function startRotate() {
 }
 
 // ---------------- Vollbild mit Zoom ----------------
-const Dt = { url: null, n: null, s: 1, x: 0, y: 0, base: 1, iw: 0, ih: 0 };
-async function openDetail(n) {
-  const b = await DB.getImage(V.scan.id + '/' + n.e.file); if (!b) return;
+const Dt = { url: null, file: '', s: 1, x: 0, y: 0, base: 1, iw: 0, ih: 0 };
+const openDetailNode = n => openDetail(n.e, `Bild ${n.e.index + 1} · ${dirText(n.e)}`);
+const openDetailExtra = e => openDetail(e, `Detailfoto ${e.index}` + (e.yaw != null ? ` · ${dirText(e)}` : ''));
+async function openDetail(e, title) {
+  const b = await DB.getImage(V.scan.id + '/' + e.file); if (!b) return;
   if (Dt.url) URL.revokeObjectURL(Dt.url);
-  Dt.url = URL.createObjectURL(b); Dt.n = n; Dt.blob = b;
+  Dt.url = URL.createObjectURL(b); Dt.file = e.file; Dt.blob = b;
   const img = $('dimg');
   img.onload = () => { Dt.iw = img.naturalWidth; Dt.ih = img.naturalHeight; img.style.width = Dt.iw + 'px'; img.style.height = Dt.ih + 'px'; fitDetail(); };
   img.src = Dt.url;
-  const d = n.e.date ? new Date(n.e.date).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'medium' }) : '';
+  const d = e.date ? new Date(e.date).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'medium' }) : '';
   $('dinfo').innerHTML = '<b style="display:block;font-size:16px"></b><span></span>';
-  $('dinfo').querySelector('b').textContent = (V.room.length > 1 ? V.scan.label + ' · ' : '') + `Bild ${n.e.index + 1} · ${dirText(n.e)}`;
+  $('dinfo').querySelector('b').textContent = (V.room.length > 1 ? V.scan.label + ' · ' : '') + title;
   $('dinfo').querySelector('span').textContent = d;
   $('detail').classList.add('on');
 }
@@ -1616,10 +1736,10 @@ function zoomAt(px, py, s) {
 }
 $('dclose').onclick = () => $('detail').classList.remove('on');
 $('dshare').onclick = async () => {
-  const f = new File([Dt.blob], Dt.n.e.file, { type: 'image/jpeg' });
+  const f = new File([Dt.blob], Dt.file, { type: 'image/jpeg' });
   try {
     if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] });
-    else { const a = document.createElement('a'); a.href = Dt.url; a.download = Dt.n.e.file; document.body.appendChild(a); a.click(); a.remove(); }
+    else { const a = document.createElement('a'); a.href = Dt.url; a.download = Dt.file; document.body.appendChild(a); a.click(); a.remove(); }
   } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen fehlgeschlagen'); }
 };
 
