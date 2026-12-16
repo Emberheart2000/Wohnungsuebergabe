@@ -38,9 +38,9 @@ svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap
 #shutter{width:76px;height:76px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
 #shutter i{width:62px;height:62px;border-radius:50%;background:#fff;display:block}
 #shutter:disabled{opacity:1}#shutter:disabled i{opacity:.3}
-/* Einzelbild-Auslöser: weißer Ring mit rotem Schein */
-#shot{width:76px;height:76px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 16px 5px rgba(255,59,48,.85),inset 0 0 12px 3px rgba(255,59,48,.65);transition:transform .1s}
-#shot:active{transform:scale(.92)}
+#shot{width:76px;height:76px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
+#shot i{width:62px;height:62px;border-radius:50%;background:#fff;display:block;transition:transform .1s}
+#shot:active i{transform:scale(.9)}
 .modes{display:flex;justify-content:center;gap:26px;margin-bottom:14px;font-size:15px;font-weight:600;letter-spacing:.02em}
 .modes button{padding:8px 4px;color:rgba(255,255,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .modes button.on{color:var(--or)}
@@ -551,26 +551,31 @@ function renderBottom() {
     $('bstart').onclick = startScan;
     if (S.next) $('bdisarm').onclick = goHome;
   } else {
-    // Umschalter wie in der Kamera-App: Sphäre | Einzelbild (erst, wenn die Kugel mindestens ein Foto hat)
-    const canSingle = !!(S.scan && S.scan.images.length);
-    if (S.mode === 'single' && !canSingle) S.mode = 'sphere';
-    const modes = `<div class="modes"><button data-mode="sphere" class="${S.mode === 'sphere' ? 'on' : ''}">Sphäre</button><button data-mode="single" class="${S.mode === 'single' ? 'on' : ''}" ${canSingle ? '' : 'disabled'}>Einzelbild</button></div>`;
+    // Umschalter wie in der Kamera-App erst, wenn die Sphäre vollständig ist:
+    // „Sphäre“ = weiterer Standpunkt, „Einzelbild“ = verdeckte Bereiche fotografieren
+    const complete = sphereComplete();
+    if (!complete) S.mode = 'sphere';
+    const modes = complete ? `<div class="modes"><button data-mode="sphere" class="${S.mode === 'sphere' ? 'on' : ''}">Sphäre</button><button data-mode="single" class="${S.mode === 'single' ? 'on' : ''}">Einzelbild</button></div>` : '';
     const nDet = S.scan ? S.scan.extras.length : 0;
     let body;
     if (S.mode === 'single') {
       body = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bview2" aria-label="Ansehen">${ICON.globe}</button>
-        <button id="shot" aria-label="Detailfoto aufnehmen"></button>
+        <button id="shot" aria-label="Einzelbild aufnehmen"><i></i></button>
         <div class="cnt glass" aria-label="Detailfotos"><div>${nDet}<small>Detail</small></div></div></div>`;
     } else if (S.phase === 'scanning') {
       body = `<div class="row" style="justify-content:space-between"><button class="circle glass" id="bundo" aria-label="Rückgängig" ${S.lastCaptured == null ? 'disabled' : ''}>${ICON.undo}</button>
         <button id="shutter" aria-label="Auslösen" ${S.canManual ? '' : 'disabled'}><i></i></button>
         <button class="pill glass" id="bdone" style="flex:none;width:84px;padding:0">Fertig</button></div>`;
-    } else {
-      const open = S.targets.filter(t => !t.captured).length;
+    } else if (complete) {
       body = `<div style="display:flex;flex-direction:column;gap:12px">
-        <button class="pill green" id="bview" ${c ? '' : 'disabled'}>${ICON.globe} Ansehen</button>
-        <button class="pill orange" id="bmore" ${c ? '' : 'disabled'}>${ICON.plus} Weiterer Standpunkt im Raum</button>
-        <div class="row">${open ? `<button class="pill glass" id="bresume">${ICON.cam} Fortsetzen</button>` : ''}
+        <button class="pill orange" id="bmore">${ICON.plus} Weiterer Standpunkt im Raum</button>
+        <div class="row"><button class="pill green" id="bview">${ICON.globe} Ansehen</button>
+        <button class="pill glass" id="bnew">Zur Übersicht</button></div></div>`;
+    } else {
+      // Sphäre vorzeitig beendet: erst vervollständigen
+      body = `<div style="display:flex;flex-direction:column;gap:12px">
+        <button class="pill orange" id="bresume">Sphäre fortsetzen</button>
+        <div class="row"><button class="pill glass" id="bview" ${c ? '' : 'disabled'}>${ICON.globe} Ansehen</button>
         <button class="pill glass" id="bnew">Zur Übersicht</button></div></div>`;
     }
     b.innerHTML = modes + body;
@@ -585,8 +590,9 @@ function renderBottom() {
     on('bnew', goHome);
   }
 }
+const sphereComplete = () => S.phase === 'finished' && S.targets.length > 0 && S.targets.every(t => t.captured);
 function setMode(m) {
-  if (m === S.mode || !S.scan || (m === 'single' && !S.scan.images.length)) return;
+  if (m === S.mode || !S.scan || !sphereComplete()) return;
   S.mode = m; S.holdStart = null; S.holdProgress = 0; S.activeID = null; S.canManual = false;
   lastActivity = performance.now();
   renderBottom();
@@ -632,7 +638,9 @@ function finish() {
   S.phase = 'finished'; S.holdProgress = 0;
   S.mode = 'sphere';
   const nDone = S.targets.filter(t => t.captured).length;
-  setHint(`Fertig! ${nDone} ${nDone === 1 ? 'Foto' : 'Fotos'} gespeichert. Verdeckte Stellen? Unten zu „Einzelbild“ wechseln.`);
+  const nOpen = S.targets.length - nDone;
+  setHint(nOpen ? `${nOpen} ${nOpen === 1 ? 'Marker' : 'Marker'} noch offen. Die Sphäre muss vollständig sein, bevor es weitergeht.`
+    : `Sphäre vollständig (${nDone} Fotos). Weiter mit einem zweiten Standpunkt oder unten zu „Einzelbild“ wechseln.`);
   releaseWakeLock();
   renderBottom();
 }
@@ -885,7 +893,7 @@ $('go').onclick = permit;
   let sw = null;
   $('scan').addEventListener('pointerdown', e => { sw = e.target.closest('button') ? null : { x: e.clientX, y: e.clientY }; });
   $('scan').addEventListener('pointerup', e => {
-    if (!sw || S.phase === 'idle') return;
+    if (!sw || !sphereComplete()) return;
     const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
     if (Math.abs(dx) > 60 && Math.abs(dy) < 50) setMode(dx < 0 ? 'single' : 'sphere');
   });
@@ -1097,7 +1105,7 @@ async function downloadZip(room) {
 // ---------------- Kugelansicht (SphereViewer.swift) ----------------
 const V = {
   radius: 10, maxScale: 1.6, focusRadius: 22 * D2R, dimmed: 0.6, lowPx: 512, highPx: 1600, maxHigh: 4, maxPitch: Math.PI / 2 - 0.001,
-  on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], dets: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
+  on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
   anim: null, gyro: false, gyroOffset: 0, renderer: null, scene: null, camera: null, token: null, mode: null, busy: false
 };
 // Richtung im three.js-Raum (y oben, Blick bei 0/0 = −z, Gier positiv = links)
@@ -1236,14 +1244,6 @@ function buildOverlays() {
     V.scene.add(g);
     V.hot.push({ id: o.id, group: g, disk });
   }
-  // Detailfotos: Ring mit rotem Schein in Aufnahmerichtung, antippbar
-  for (const e of cur.extras || []) {
-    if (e.yaw == null) continue;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: detailTex(), depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false }));
-    sp.scale.set(0.12, 0.12, 1); sp.renderOrder = 2000003;
-    sp.position.copy(tDir(e.yaw * D2R, e.pitch * D2R).multiplyScalar(V.radius * 0.9));
-    V.scene.add(sp); V.dets.push({ e, sp });
-  }
   // eigene Bodenmarkierungen (orange = Standpunkt, blau = gemeinsamer Punkt)
   for (const r of cur.refs) {
     const isSp = r.name[0] === '@', g = new THREE.Group();
@@ -1259,30 +1259,7 @@ function buildOverlays() {
 function clearOverlays() {
   for (const hs of V.hot) { V.scene.remove(hs.group); disposeObj(hs.group); }
   for (const g of V.marks) { V.scene.remove(g); disposeObj(g); }
-  for (const d of V.dets) { V.scene.remove(d.sp); d.sp.material.dispose(); }   // Textur wird geteilt
-  V.hot = []; V.marks = []; V.dets = [];
-}
-let detTex = null;
-function detailTex() {
-  if (detTex) return detTex;
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.shadowColor = 'rgba(255,59,48,1)'; g.shadowBlur = 18;
-  g.strokeStyle = '#fff'; g.lineWidth = 9;
-  for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(64, 64, 38, 0, 2 * Math.PI); g.stroke(); }
-  detTex = new THREE.CanvasTexture(c); detTex.minFilter = THREE.LinearFilter; detTex.generateMipmaps = false;
-  return detTex;
-}
-// Welches Detailfoto liegt unter dem Finger? (~40 px Spielraum)
-function detAt(x, y, W, H) {
-  let best = null, bd = 40;
-  for (const d of V.dets) {
-    const p = d.sp.position.clone();
-    if (p.clone().applyMatrix4(V.camera.matrixWorldInverse).z >= 0) continue;
-    const v = p.project(V.camera);
-    const dist = Math.hypot((v.x + 1) / 2 * W - x, (1 - v.y) / 2 * H - y);
-    if (dist < bd) { bd = dist; best = d.e; }
-  }
-  return best;
+  V.hot = []; V.marks = [];
 }
 // Welcher Standpunkt-Kreis liegt unter dem Finger? Prüft Kreis und Beschriftung mit ~52 px Spielraum.
 function hotAt(x, y, W, H) {
@@ -1473,8 +1450,6 @@ function bindViewerGestures() {
       // zuerst Standpunkt-Kreise (großzügig, auf dem Bildschirm gemessen), dann Fotos
       const hid = hotAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
       if (hid) { switchTo(hid); start = null; last = null; return; }
-      const det = detAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
-      if (det) { openDetailExtra(det); start = null; last = null; return; }
       const hits = ray.intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
       if (hits.length) { const i = hits[0].object.userData.i; if (i === V.focused) openDetailNode(V.nodes[i]); else snapTo(i); }
     } else if (start) {
@@ -1683,7 +1658,6 @@ function startRotate() {
 // ---------------- Vollbild mit Zoom ----------------
 const Dt = { url: null, file: '', s: 1, x: 0, y: 0, base: 1, iw: 0, ih: 0 };
 const openDetailNode = n => openDetail(n.e, `Bild ${n.e.index + 1} · ${dirText(n.e)}`);
-const openDetailExtra = e => openDetail(e, `Detailfoto ${e.index}` + (e.yaw != null ? ` · ${dirText(e)}` : ''));
 async function openDetail(e, title) {
   const b = await DB.getImage(V.scan.id + '/' + e.file); if (!b) return;
   if (Dt.url) URL.revokeObjectURL(Dt.url);
@@ -1748,7 +1722,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('starterr
 requestAnimationFrame(tick);
 renderHome();
 // Testzugang (nur für automatische Tests)
-window.__rs = { computePoses, solvePair, pairsOf, floorPt, openViewer, switchTo, V, DB };
+window.__rs = { computePoses, solvePair, pairsOf, floorPt, openViewer, switchTo, V, DB, S, finish };
 }
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
