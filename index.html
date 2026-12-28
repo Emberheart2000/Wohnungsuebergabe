@@ -1150,7 +1150,8 @@ const V = {
   radius: 10, maxScale: 1.6, focusRadius: 22 * D2R, dimmed: 0.6, lowPx: 512, highPx: 1600, maxHigh: 4, maxPitch: Math.PI / 2 - 0.001,
   on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
   anim: null, gyro: false, gyroOffset: 0, renderer: null, scene: null, camera: null, token: null, mode: null, busy: false,
-  lock: -1, lastLock: -1, lockT: 0, defSel: null   // Einzelbild-Fokus: Index des gesperrten Fotos, Überblendung 0…1, offener Mangel
+  lock: -1, lastLock: -1, lockT: 0, defSel: null, defs: [],   // defs: Mangel-Markierungen (in der Szene, je Bild neu platziert)  // Einzelbild-Fokus: Index des gesperrten Fotos, Überblendung 0…1, offener Mangel
+  pan: { x: 0, y: 0 }   // Einzelbild: Bildmitte als Tangens-Versatz, Kamera blickt frontal aufs Foto
 };
 // Sphäre: festes Sichtfeld, kein Zoom. Schon ein wenig Hineinzoomen öffnet das Einzelbild;
 // dort reicht der Zoom von FOV_MIN_SINGLE bis FOV_SPHERE, darüber geht es zurück in die Sphäre.
@@ -1206,13 +1207,13 @@ function buildScene(cur, view) {
     const frame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fmat);
     const group = new THREE.Group(); group.position.z = -V.radius; group.add(frame); group.add(plane);
     holder.add(group); V.scene.add(holder);
-    const node = { e, i, yaw, pitch, dir: tDir(yaw, pitch), holder, group, plane, frame, mat, fmat, w, h, border, low: null, high: false, rank: 0, defs: [] };
+    const node = { e, i, yaw, pitch, dir: tDir(yaw, pitch), holder, group, plane, frame, mat, fmat, w, h, border, low: null, high: false, rank: 0 };
     sizeNode(node, e.width && e.height ? e.height / e.width : h / w);
     return node;
   });
   V.nodes.slice().sort((a, b) => a.e.index - b.e.index).forEach((n, k) => n.rank = k + 1);   // laufende Nummer 1 … n
   V.lock = -1; V.lastLock = -1; V.lockT = 0; V.defSel = null;
-  for (const d of cur.defects || []) { const n = V.nodes.find(x => x.e.file === d.file); if (n) addDefSprite(n, d); }
+  for (const d of cur.defects || []) addDefSprite(d);
   if (view) { V.yaw = view.yaw; V.pitch = clamp(view.pitch, -V.maxPitch, V.maxPitch); }
   else { V.yaw = V.nodes[0].yaw; V.pitch = V.nodes[0].pitch; }
   buildOverlays();
@@ -1226,7 +1227,6 @@ function buildScene(cur, view) {
 }
 function sizeNode(n, aspect) {
   n.plane.scale.set(n.w, n.w * aspect, 1); n.frame.scale.set(n.w + 2 * n.border, n.w * aspect + 2 * n.border, 1);
-  for (const sp of n.defs || []) placeDef(n, sp);
 }
 // Mangel-Markierung: weißer Ring mit rotem Schein, hängt am Foto, in dem er gesetzt wurde
 let defTexC = null;
@@ -1239,13 +1239,53 @@ function defTex() {
   defTexC = new THREE.CanvasTexture(c); defTexC.minFilter = THREE.LinearFilter; defTexC.generateMipmaps = false;
   return defTexC;
 }
-function addDefSprite(n, d) {
+function addDefSprite(d) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: defTex(), depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false }));
-  sp.renderOrder = 2000003; sp.userData.def = d; sp.userData.node = n;
-  n.group.add(sp); n.defs.push(sp); placeDef(n, sp);
+  sp.renderOrder = 2000003; sp.scale.set(DEF_SIZE, DEF_SIZE, 1);
+  sp.userData.def = d; sp.userData.dir = tDir(d.yaw * D2R, d.pitch * D2R); sp.userData.node = null;
+  V.scene.add(sp); V.defs.push(sp);
   return sp;
 }
-function placeDef(n, sp) { const d = sp.userData.def; sp.position.set((d.u - 0.5) * n.plane.scale.x, (d.v - 0.5) * n.plane.scale.y, 0.02); }
+function removeDefSprite(sp) { V.scene.remove(sp); sp.material.map = null; sp.material.dispose(); V.defs = V.defs.filter(x => x !== sp); }
+// Wo ist der Mangel im Foto n zu sehen? (u/v 0…1) – im Ursprungsfoto exakt, sonst über seine Richtung
+function defUV(n, sp) {
+  const d = sp.userData.def;
+  if (d.file === n.e.file) return { u: d.u, v: d.v };
+  const v = sp.userData.dir.clone().applyQuaternion(n.holder.quaternion.clone().invert());
+  if (v.z > -0.02) return null;
+  const tH = Math.tan(V.scan.horizontalFOV * D2R / 2), tV = tH * n.plane.scale.y / n.plane.scale.x;
+  const a = v.x / -v.z / tH, b = v.y / -v.z / tV;
+  if (Math.abs(a) > 1 || Math.abs(b) > 1) return null;
+  return { u: a / 2 + 0.5, v: b / 2 + 0.5 };
+}
+// Jede Markierung auf das Foto setzen, das an ihrer Stelle gerade oben liegt (inkl. Vergrößerung der Mitte)
+const defRay = { r: null, o: null };
+function updateDefs() {
+  if (!V.defs.length) return;
+  V.scene.updateMatrixWorld();
+  if (!defRay.r) { defRay.r = new THREE.Raycaster(); defRay.o = new THREE.Vector3(); }
+  const vis = V.nodes.filter(n => n.group.visible && n.mat.opacity > 0.5).sort((a, b) => b.plane.renderOrder - a.plane.renderOrder);
+  const planes = vis.map(n => n.plane), P = new THREE.Vector3();
+  for (const sp of V.defs) {
+    let placed = false;
+    const cands = V.lock >= 0 ? [V.nodes[V.lock]] : vis;
+    for (const n of cands) {
+      if (!n) continue;
+      const uv = defUV(n, sp); if (!uv) continue;
+      P.set((uv.u - 0.5) * n.plane.scale.x, (uv.v - 0.5) * n.plane.scale.y, 0.02);
+      n.group.localToWorld(P);
+      if (V.lock < 0) {   // liegt an dieser Stelle wirklich dieses Foto oben?
+        defRay.r.set(defRay.o, P.clone().normalize());
+        const top = defRay.r.intersectObjects(planes).sort((a, b) => b.object.renderOrder - a.object.renderOrder)[0];
+        if (!top || top.object !== n.plane) continue;
+      }
+      sp.position.copy(P); sp.material.opacity = 1; sp.visible = true; sp.userData.node = n; placed = true; break;
+    }
+    if (placed) continue;
+    // kein sichtbares Foto zeigt diese Stelle: ausblenden
+    sp.visible = false; sp.userData.node = null;
+  }
+}
 async function loadTex(scan, n, px) {
   try {
     const b = await DB.getImage(scan.id + '/' + n.e.file); if (!b) return null;
@@ -1266,12 +1306,12 @@ function clearScene() {
   if (!V.scene) return;
   for (const n of V.nodes) {
     V.scene.remove(n.holder);
-    for (const sp of n.defs) sp.material.map = null;   // geteilte Textur nicht freigeben
     const maps = new Set([n.mat.map, n.low].filter(Boolean));
     n.mat.map = null; maps.forEach(m => m.dispose());
     disposeObj(n.holder);
   }
   V.nodes = [];
+  for (const sp of V.defs.slice()) removeDefSprite(sp);
   clearOverlays();
 }
 function closeViewer() {
@@ -1389,16 +1429,21 @@ function viewerLoop(now) {
   requestAnimationFrame(viewerLoop);
   if (V.anim) {
     const k = clamp((now - V.anim.t0) / (V.anim.dur || 350), 0, 1), e = 1 - Math.pow(1 - k, 3);
-    V.yaw = V.anim.y0 + V.anim.dy * e; V.pitch = V.anim.p0 + V.anim.dp * e;
-    if (V.anim.df) setFov(V.anim.f0 + V.anim.df * e, true);
-    if (k >= 1) V.anim = null;
+    if (V.anim.pan) { V.pan.x = V.anim.pan.x0 + V.anim.pan.dx * e; V.pan.y = V.anim.pan.y0 + V.anim.pan.dy * e; }
+    else if (V.lock < 0) { V.yaw = V.anim.y0 + V.anim.dy * e; V.pitch = V.anim.p0 + V.anim.dp * e; }
+    if (V.anim && V.anim.df) setFov(V.anim.f0 + V.anim.df * e, true);
+    if (V.anim && k >= 1) V.anim = null;
   }
   if (V.lock >= 0) clampToLock();
   V.lockT += ((V.lock >= 0 ? 1 : 0) - V.lockT) * 0.2;
   if (V.lockT < 0.002) V.lockT = 0;
   const L = V.lockT, li = V.lock >= 0 ? V.lock : V.lastLock;
-  if (V.gyro && orient) V.camera.quaternion.copy(gyroQuat());
-  else V.camera.quaternion.copy(camQuat(V.yaw, V.pitch));
+  if (V.lock >= 0) frontalCamera();
+  else {
+    if (V.camera.view && V.camera.view.enabled) { V.camera.clearViewOffset(); }
+    if (V.gyro && orient) V.camera.quaternion.copy(gyroQuat());
+    else V.camera.quaternion.copy(camQuat(V.yaw, V.pitch));
+  }
 
   const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(V.camera.quaternion);
   let best = -1, bestA = Infinity;
@@ -1414,13 +1459,13 @@ function viewerLoop(now) {
     n.mat.opacity = isL || !L ? 1 : 1 - L;
     n.group.visible = n.mat.opacity > 0.01;
     if (n.mat.map) n.mat.color.setScalar(bright);
-    for (const sp of n.defs) { sp.scale.set(DEF_SIZE / s, DEF_SIZE / s, 1); sp.material.opacity = n.mat.opacity; }
     const order = isL ? 19000 : 10000 - Math.round(a * 1000);
     n.frame.renderOrder = order * 2; n.plane.renderOrder = order * 2 + 1;
   }
   for (const hs of V.hot) hs.group.visible = L < 0.5;
   for (const g of V.marks) g.visible = L < 0.5;
   if (V.lock < 0 && best >= 0 && best !== V.focused) focusChanged(best);
+  updateDefs();
   V.renderer.render(V.scene, V.camera);
 }
 function dirText(e) {
@@ -1537,13 +1582,16 @@ function bindViewerGestures() {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2 && pinch0) {
       const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-      setFov(pinch0.fov * pinch0.d / Math.max(d, 1)); return;
+      const r = c.getBoundingClientRect();
+      setFov(pinch0.fov * pinch0.d / Math.max(d, 1), false, { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }); return;
     }
     if (pts.size === 1 && last) {
       const now = performance.now(), dx = e.clientX - last.x, dy = e.clientY - last.y, dt = Math.max(now - last.t, 1);
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) start.moved = true;
-      V.yaw += dx * rpp(); V.pitch = clamp(V.pitch + dy * rpp(), -V.maxPitch, V.maxPitch);
-      if (V.lock >= 0) clampToLock();
+      if (V.lock >= 0) {
+        const tv = Math.tan(V.camera.fov * D2R / 2), H = Math.max(c.clientHeight, 1);
+        V.pan.x -= dx * 2 * tv / H; V.pan.y += dy * 2 * tv / H; clampToLock();
+      } else { V.yaw += dx * rpp(); V.pitch = clamp(V.pitch + dy * rpp(), -V.maxPitch, V.maxPitch); }
       vel = { x: dx / dt, y: dy / dt }; last = { x: e.clientX, y: e.clientY, t: now };
     }
   });
@@ -1567,7 +1615,11 @@ function bindViewerGestures() {
     start = null; last = null;
   };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
-  c.addEventListener('wheel', e => { e.preventDefault(); V.anim = null; setFov(V.fovH * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
+  c.addEventListener('wheel', e => {
+    e.preventDefault(); V.anim = null;
+    const r = c.getBoundingClientRect();
+    setFov(V.fovH * Math.exp(e.deltaY * 0.0015), false, { x: e.clientX - r.left, y: e.clientY - r.top });
+  }, { passive: false });
 }
 const step = d => {
   if (!V.nodes.length) return;
@@ -1589,18 +1641,43 @@ addEventListener('keydown', e => {
 });
 
 // ---------------- Einzelbild-Fokus: hineinzoomen, Mängel markieren ----------------
-function setFov(f, fromAnim) {
+// anchor = {x, y} in Pixeln auf der Ansicht: dieser Bildpunkt bleibt beim Zoomen unter Finger/Mauszeiger
+function setFov(f, fromAnim, anchor) {
   if (V.mode) { V.fovH = clamp(f, 25, 120); resizeViewer(); return; }   // Standpunkt markieren: freies Zoomen zum Zielen
+  const c = $('gl'), W = c.clientWidth, H = c.clientHeight, oldV = V.camera.fov;
   if (V.lock < 0) {
-    if (f < FOV_SPHERE - ZOOM_TRIGGER && V.focused >= 0) { lockOn(V.focused); V.fovH = clamp(f, FOV_MIN_SINGLE, FOV_SPHERE); }
-    else V.fovH = FOV_SPHERE;
+    if (f < FOV_SPHERE - ZOOM_TRIGGER && V.focused >= 0) {
+      // das Foto unter dem Zeiger nehmen, sonst das in der Mitte
+      let i = V.focused;
+      if (anchor) { const hit = rayAt(anchor.x, anchor.y, { width: W, height: H }).intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder)[0]; if (hit) i = hit.object.userData.i; }
+      if (i !== V.focused) focusChanged(i);
+      lockOn(i);
+      if (anchor) { // Startpunkt so wählen, dass der Punkt unter dem Zeiger gleich bleibt
+        const hit = rayAt(anchor.x, anchor.y, { width: W, height: H }).ray.direction.clone();
+        const n = V.nodes[i], fz = hit.applyQuaternion(camQuat(n.yaw, n.pitch).invert());
+        if (fz.z < -0.05) { const tv = Math.tan(oldV * D2R / 2), tx = fz.x / -fz.z, ty = fz.y / -fz.z;
+          V.pan.x = tx - (anchor.x - W / 2) * 2 * tv / H; V.pan.y = ty - (H / 2 - anchor.y) * 2 * tv / H; }
+      }
+      V.fovH = clamp(f, FOV_MIN_SINGLE, FOV_SPHERE);
+    } else V.fovH = FOV_SPHERE;
   } else if (f >= FOV_EXIT && !V.defSel) { lockOff(); V.fovH = FOV_SPHERE; if (V.anim && V.anim.df) V.anim = null; }
   else V.fovH = clamp(f, FOV_MIN_SINGLE, FOV_EXIT);
+  const wasLocked = V.lock >= 0;
   resizeViewer();
+  if (wasLocked && anchor && W) {
+    // Punkt unter dem Zeiger (Tangens-Koordinaten im Foto) festhalten
+    const t0 = Math.tan(oldV * D2R / 2), t1 = Math.tan(V.camera.fov * D2R / 2);
+    const ox = (anchor.x - W / 2) * 2 / H, oy = (H / 2 - anchor.y) * 2 / H;
+    V.pan.x += ox * (t0 - t1); V.pan.y += oy * (t0 - t1);
+    clampToLock();
+  }
 }
 function lockOn(i) {
   const n = V.nodes[i]; if (!n) return;
   if (V.gyro) toggleGyro();
+  // aktuelle Blickrichtung in den Rahmen des Fotos (ohne Rollen) umrechnen
+  const f = tDir(V.yaw, V.pitch).applyQuaternion(camQuat(n.yaw, n.pitch).invert());
+  V.pan = f.z < -0.05 ? { x: f.x / -f.z, y: f.y / -f.z } : { x: 0, y: 0 };
   V.lock = i; V.lastLock = i;
   $('coach').hidden = true; try { localStorage.setItem('raumscan.coach', '9'); } catch {}
   renderViewerUI(); lockInfo();
@@ -1611,8 +1688,21 @@ function lockOn(i) {
   if (!seen) { toast('Einzelbild: Tippe auf einen Mangel, um ihn zu markieren.'); try { sessionStorage.setItem('raumscan.lockHint', '1'); } catch {} }
 }
 function lockOff() {
+  const n = V.nodes[V.lock];
+  if (n) {
+    const d = new THREE.Vector3(V.pan.x, V.pan.y, -1).normalize().applyQuaternion(camQuat(n.yaw, n.pitch));
+    V.yaw = Math.atan2(-d.x, -d.z); V.pitch = clamp(Math.asin(clamp(d.y, -1, 1)), -V.maxPitch, V.maxPitch);
+  }
+  V.camera.clearViewOffset(); V.camera.quaternion.copy(camQuat(V.yaw, V.pitch));
   V.lock = -1; closeDefBar(); renderViewerUI();
-  const n = V.nodes[V.focused]; if (n) focusChanged(V.focused);
+  if (V.nodes[V.focused]) focusChanged(V.focused);
+}
+// Einzelbild: Kamera schaut senkrecht auf das Foto; Verschieben = Versatz der Projektion (keine Perspektive)
+function frontalCamera() {
+  const n = V.nodes[V.lock], c = $('gl'), W = c.clientWidth, H = c.clientHeight; if (!n || !W) return;
+  V.camera.quaternion.copy(camQuat(n.yaw, n.pitch));
+  const tv = Math.tan(V.camera.fov * D2R / 2), px = H / 2 / tv;   // Pixel je Tangens-Einheit
+  V.camera.setViewOffset(W, H, V.pan.x * px, -V.pan.y * px, W, H);
 }
 function lockInfo() {
   const n = V.nodes[V.lock]; if (!n) return;
@@ -1624,21 +1714,17 @@ function zoomOut() {
   closeDefBar();
   V.anim = { t0: performance.now(), dur: 380, y0: V.yaw, p0: V.pitch, dy: 0, dp: 0, f0: V.fovH, df: FOV_EXIT + 1 - V.fovH };
 }
-// Blickmitte im gesperrten Foto halten (nicht darüber hinaus schwenken)
+// Bildmitte im gesperrten Foto halten
 function clampToLock() {
-  const n = V.nodes[V.lock]; if (!n) return;
-  const q = n.holder.quaternion, qi = q.clone().invert();
-  const f = tDir(V.yaw, V.pitch).applyQuaternion(qi);
-  if (f.z > -0.05) { V.yaw = n.yaw; V.pitch = n.pitch; return; }
-  // das Foto wird im Einzelbild um V.maxScale vergrößert gezeigt → größere Winkelausdehnung
+  const n = V.nodes[V.lock]; if (!n || !V.camera) return;
+  // das Foto wird im Einzelbild um V.maxScale vergrößert gezeigt
   const tH = Math.tan(V.scan.horizontalFOV * D2R / 2) * V.maxScale, tV = tH * n.plane.scale.y / n.plane.scale.x;
-  const vh = Math.tan(V.fovH * D2R / 2), vv = Math.tan(V.camera.fov * D2R / 2);
-  const lx = Math.max(0, tH - vh), ly = Math.max(0, tV - vv);
-  let x = f.x / -f.z, y = f.y / -f.z;
-  const cx = clamp(x, -lx, lx), cy = clamp(y, -ly, ly);
-  if (cx === x && cy === y) return;
-  const d = new THREE.Vector3(cx, cy, -1).normalize().applyQuaternion(q);
-  V.yaw = Math.atan2(-d.x, -d.z); V.pitch = clamp(Math.asin(clamp(d.y, -1, 1)), -V.maxPitch, V.maxPitch);
+  // Nur die Bildmitte muss im Foto bleiben; der Ausschnitt darf über den Rand hinaus (dort ist es schwarz),
+  // damit beim Zoomen am Rand der Punkt unter dem Zeiger stehen bleibt.
+  const lx = tH, ly = tV;
+  V.pan.x = clamp(V.pan.x, -lx, lx); V.pan.y = clamp(V.pan.y, -ly, ly);
+  if (!Number.isFinite(V.pan.x)) V.pan.x = 0;
+  if (!Number.isFinite(V.pan.y)) V.pan.y = 0;
 }
 function rayAt(x, y, r) {
   const ray = new THREE.Raycaster(); ray.setFromCamera({ x: x / r.width * 2 - 1, y: -y / r.height * 2 + 1 }, V.camera);
@@ -1647,8 +1733,8 @@ function rayAt(x, y, r) {
 // Mangel-Markierung unter dem Finger (sichtbare, ~32 px Spielraum)
 function defAt(x, y, r) {
   let best = null, bd = 32; const p = new THREE.Vector3();
-  for (const n of V.nodes) for (const sp of n.defs) {
-    if (!n.group.visible || sp.material.opacity < 0.5) continue;
+  for (const sp of V.defs) {
+    if (!sp.visible || !sp.userData.node) continue;
     sp.getWorldPosition(p);
     if (p.clone().applyMatrix4(V.camera.matrixWorldInverse).z >= 0) continue;
     const v = p.project(V.camera), d = Math.hypot((v.x + 1) / 2 * r.width - x, (1 - v.y) / 2 * r.height - y);
@@ -1680,18 +1766,22 @@ function doubleTap(x, y, r) {
   if (V.lock >= 0) { if (!V.defSel) zoomOut(); return; }
   const hits = rayAt(x, y, r).intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
   if (!hits.length) return;
-  const i = hits[0].object.userData.i, d = hits[0].point.clone().normalize();
+  const i = hits[0].object.userData.i;
   if (V.gyro) toggleGyro();
-  focusChanged(i); lockOn(i);
-  const ty = Math.atan2(-d.x, -d.z), tp = Math.asin(clamp(d.y, -1, 1));
-  V.anim = { t0: performance.now(), dur: 380, y0: V.yaw, p0: V.pitch, dy: wrap(ty - V.yaw), dp: tp - V.pitch, f0: V.fovH, df: 34 - V.fovH };
+  focusChanged(i); lockOn(i); panTo(hits[0].point, 34);
 }
 // in der Sphäre auf einen Mangel tippen: in sein Foto hineinzoomen
 function focusDefect(sp) {
-  const n = sp.userData.node, p = new THREE.Vector3(); sp.getWorldPosition(p); p.normalize();
-  focusChanged(n.i); lockOn(n.i);
-  V.anim = { t0: performance.now(), dur: 380, y0: V.yaw, p0: V.pitch, dy: wrap(Math.atan2(-p.x, -p.z) - V.yaw), dp: Math.asin(clamp(p.y, -1, 1)) - V.pitch, f0: V.fovH, df: 30 - V.fovH };
+  const n = sp.userData.node, p = new THREE.Vector3(); sp.getWorldPosition(p);
+  focusChanged(n.i); lockOn(n.i); panTo(p, 30);
   setTimeout(() => { if (V.lock === n.i) openDefBar(sp); }, 400);
+}
+// Bildmitte animiert zu einem Punkt (Weltkoordinaten) im gesperrten Foto schieben und zoomen
+function panTo(point, fov) {
+  const n = V.nodes[V.lock]; if (!n) return;
+  const f = point.clone().normalize().applyQuaternion(camQuat(n.yaw, n.pitch).invert());
+  const tx = f.z < -0.05 ? f.x / -f.z : 0, ty = f.z < -0.05 ? f.y / -f.z : 0;
+  V.anim = { t0: performance.now(), dur: 380, pan: { x0: V.pan.x, y0: V.pan.y, dx: tx - V.pan.x, dy: ty - V.pan.y }, f0: V.fovH, df: fov - V.fovH };
 }
 async function addDefect(n, u, v) {
   // wahre Richtung des Bildpunkts (für Export und spätere Standpunkte)
@@ -1700,7 +1790,8 @@ async function addDefect(n, u, v) {
   const d = { id: 'M' + Date.now().toString(36), file: n.e.file, u, v, yaw: Math.atan2(-dir.x, -dir.z) * R2D, pitch: Math.asin(clamp(dir.y, -1, 1)) * R2D, note: '', date: new Date().toISOString() };
   V.scan.defects.push(d);
   await DB.putScan(V.scan);
-  openDefBar(addDefSprite(n, d), true);
+  const sp = addDefSprite(d); updateDefs();
+  openDefBar(sp, true);
 }
 function openDefBar(sp, isNew) {
   V.defSel = sp;
@@ -1717,9 +1808,9 @@ function closeDefBar() {
 $('dok').onclick = closeDefBar;
 $('ddel').onclick = async () => {
   const sp = V.defSel; if (!sp) return;
-  const n = sp.userData.node, d = sp.userData.def;
+  const d = sp.userData.def;
   V.scan.defects = V.scan.defects.filter(x => x !== d);
-  n.group.remove(sp); sp.material.map = null; sp.material.dispose(); n.defs = n.defs.filter(x => x !== sp);
+  removeDefSprite(sp);
   V.defSel = null; await DB.putScan(V.scan); closeDefBar(); toast('Mangel gelöscht');
 };
 $('vback').onclick = zoomOut;
