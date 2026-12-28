@@ -115,6 +115,7 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 .vtop{top:calc(var(--st) + 12px)}.vbot{bottom:calc(var(--sb) + 16px);justify-content:center}
 #vinfo{flex:1;text-align:center;border-radius:14px;padding:8px 10px;font-size:14px;min-width:0}
 #vinfo b{display:block;font-size:16px}
+#vinfo span{white-space:pre-line}
 .circle.active{background:var(--or)}
 #seg{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--st) + 80px);display:flex;gap:4px;padding:4px;border-radius:22px;max-width:calc(100% - 28px);overflow-x:auto}
 #seg button{min-width:52px;height:38px;border-radius:19px;font-weight:700;padding:0 12px;position:relative;flex:none}
@@ -1477,8 +1478,7 @@ function dirText(e) {
 }
 function focusChanged(i) {
   V.focused = i; const n = V.nodes[i], scan = V.scan, tok = V.token;
-  $('vinfo').querySelector('b').textContent = (V.room.length > 1 ? scan.label + ' · ' : '') + `Bild ${n.rank} von ${V.nodes.length}`;
-  $('vinfo').querySelector('span').textContent = dirText(n.e) + defCountText();
+  setInfo(n);
   V.highOrder = V.highOrder.filter(x => x !== i); V.highOrder.push(i);
   if (!n.high) {
     n.high = true;
@@ -1562,7 +1562,13 @@ function renderViewerUI() {
   const single = V.lock >= 0;
   if (single) { seg.hidden = true; bn.hidden = true; }
   $('vbot').hidden = !!V.mode || single;
-  $('vback').hidden = !single || !!V.defSel;
+  $('vback').hidden = true;   // Zurück liegt im Einzelbild oben links
+  const vc = $('vclose'), want = single ? 'back' : 'close';
+  if (vc.dataset.kind !== want) {
+    vc.dataset.kind = want;
+    vc.innerHTML = single ? ICON.back : ICON.close;
+    vc.setAttribute('aria-label', single ? 'Zurück zur Sphäre' : 'Schließen');
+  }
   $('vgyro').hidden = single;
   $('mbar').hidden = !V.mode;
   $('mcross').hidden = !V.mode || V.mode.kind !== 'mark';
@@ -1639,7 +1645,7 @@ const step = d => {
 $('vprev').onclick = () => step(-1); $('vnext').onclick = () => step(1);
 $('vfull').onclick = () => V.focused >= 0 && openDetailNode(V.nodes[V.focused]);
 $('vgyro').onclick = toggleGyro;
-$('vclose').onclick = closeViewer;
+$('vclose').onclick = () => { if (V.lock >= 0) zoomOut(); else closeViewer(); };
 $('vlink').onclick = openLink;
 $('vbannerbtn').onclick = openLink;
 addEventListener('keydown', e => {
@@ -1742,10 +1748,15 @@ function frontalCamera() {
 }
 function lockInfo() {
   const n = V.nodes[V.lock]; if (!n) return;
-  $('vinfo').querySelector('b').textContent = 'Einzelbild · ' + (V.room.length > 1 ? V.scan.label + ' · ' : '') + `Bild ${n.rank}`;
-  $('vinfo').querySelector('span').textContent = 'Tippe auf einen Mangel · Herauszoomen = Sphäre';
+  setInfo(n);
 }
 const defCountText = () => { const k = (V.scan && V.scan.defects || []).length; return k ? ` · ${k} ${k === 1 ? 'Mangel' : 'Mängel'}` : ''; };
+// Infozeile oben: Zeile 1 gehört zum Standort (inkl. Mängel), Zeile 2 zum Bild (Nummer, Richtung)
+function setInfo(n) {
+  if (!n || !V.scan) return;
+  $('vinfo').querySelector('b').textContent = `Standort ${V.scan.label}` + defCountText();
+  $('vinfo').querySelector('span').textContent = (V.lock >= 0 ? 'Tippe, um einen Mangel zu markieren' : `Bild ${n.rank} von ${V.nodes.length} · ` + dirText(n.e));
+}
 function zoomOut() {
   closeDefBar();
   V.anim = { t0: performance.now(), dur: 380, y0: V.yaw, p0: V.pitch, dy: 0, dp: 0, f0: V.fovH, df: FOV_EXIT + 1 - V.fovH };
@@ -1839,7 +1850,7 @@ function openDefBar(sp, isNew) {
 function closeDefBar() {
   if (V.defSel) { const d = V.defSel.userData.def, t = $('dnote').value.trim(); if (t !== (d.note || '')) { d.note = t; DB.putScan(V.scan); } }
   V.defSel = null; $('dbar').hidden = true; $('dnote').blur(); renderViewerUI();
-  if (V.lock >= 0) lockInfo(); else if (V.focused >= 0) $('vinfo').querySelector('span').textContent = dirText(V.nodes[V.focused].e) + defCountText();
+  setInfo(V.nodes[V.lock >= 0 ? V.lock : V.focused]);
 }
 $('dok').onclick = closeDefBar;
 $('ddel').onclick = async () => {
@@ -2036,7 +2047,7 @@ function startRotate() {
 
 // ---------------- Vollbild mit Zoom ----------------
 const Dt = { url: null, file: '', s: 1, x: 0, y: 0, base: 1, iw: 0, ih: 0 };
-const openDetailNode = n => openDetail(n.e, `Bild ${n.rank} von ${V.nodes.length} · ${dirText(n.e)}`);
+const openDetailNode = n => openDetail(n.e, `Bild ${n.rank} von ${V.nodes.length}`);
 async function openDetail(e, title) {
   const b = await DB.getImage(V.scan.id + '/' + e.file); if (!b) return;
   if (Dt.url) URL.revokeObjectURL(Dt.url);
@@ -2046,7 +2057,7 @@ async function openDetail(e, title) {
   img.src = Dt.url;
   const d = e.date ? new Date(e.date).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'medium' }) : '';
   $('dinfo').innerHTML = '<b style="display:block;font-size:16px"></b><span></span>';
-  $('dinfo').querySelector('b').textContent = (V.room.length > 1 ? V.scan.label + ' · ' : '') + title;
+  $('dinfo').querySelector('b').textContent = 'Standort ' + V.scan.label + ' · ' + title;
   $('dinfo').querySelector('span').textContent = d;
   $('detail').classList.add('on');
 }
