@@ -47,7 +47,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap
 .modes button:disabled{opacity:.35}
 .cnt{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;flex:none;font-variant-numeric:tabular-nums}
 .sp{flex:none;display:block;overflow:visible}
-.chip.st{width:52px;height:56px;min-width:0;padding:0;border-radius:16px;display:grid;place-items:center}
+.chip.st{width:36px;height:36px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center}
 .cnt small{display:block;font-size:10px;font-weight:600;color:#d1d1d6;margin-top:-4px}
 .armed{display:flex;align-items:center;gap:10px;border-radius:14px;padding:8px 8px 8px 14px;margin-bottom:12px;font-size:14px}
 .armed span{flex:1}
@@ -133,6 +133,21 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 #mbar .t b{display:block;font-size:17px;margin-bottom:2px}
 #mbar .t span{font-size:14px;color:#d1d1d6}
 #mbar .pill{min-height:48px}
+#dbar{position:absolute;left:14px;right:14px;bottom:calc(var(--sb) + 16px);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+#dbar b{font-size:17px}
+#dbar textarea{font:inherit;font-size:16px;line-height:1.35;min-height:64px;resize:none;border:0;border-radius:10px;padding:10px;background:rgba(0,0,0,.35);color:#fff;-webkit-user-select:text;user-select:text}
+#dbar .pill{min-height:48px}
+#dbar .del{flex:none;width:auto;padding:0 18px;color:#ff6b5e}
+#vback{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 18px);min-height:48px;border-radius:24px;padding:0 18px;display:flex;align-items:center;gap:8px;font-weight:600}
+#coach{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);z-index:5;padding:24px}
+#coach>div{max-width:320px;border-radius:20px;padding:22px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+#coach b{font-size:18px}#coach p{margin:0;font-size:15px;line-height:1.4;color:#e5e5ea}
+#coach .pill{flex:none;width:100%;min-height:48px;margin-top:6px}
+.pinch circle{fill:#fff;animation:pinchL 1.6s ease-in-out infinite}
+.pinch circle+circle{animation-name:pinchR}
+@keyframes pinchL{0%,20%{transform:translate(0,0)}60%,100%{transform:translate(-16px,10px)}}
+@keyframes pinchR{0%,20%{transform:translate(0,0)}60%,100%{transform:translate(16px,-10px)}}
+@media (prefers-reduced-motion:reduce){.pinch circle{animation:none}}
 .lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #3a3a3c}
 .lrow:last-child{border:0}
 .lrow .tx{flex:1;min-width:0}.lrow small{display:block;color:#8e8e93;font-size:13px}
@@ -205,6 +220,15 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
     <button class="circle glass" id="vnext" aria-label="Nächstes"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
   <div id="mbar" class="glass" hidden></div>
+  <div id="dbar" class="glass" hidden><b id="dtitle">Mangel</b><textarea id="dnote" rows="2" placeholder="Notiz (optional), z. B. Feuchtefleck über der Sockelleiste"></textarea>
+    <div class="row"><button class="pill glass del" id="ddel">Löschen</button><button class="pill orange" id="dok">Fertig</button></div></div>
+  <button id="vback" class="glass" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/></svg> Zurück zur Sphäre</button>
+  <div id="coach" hidden><div class="glass">
+    <svg class="pinch" width="96" height="72" viewBox="-48 -36 96 72" aria-hidden="true"><circle cx="-8" cy="6" r="9"/><circle cx="8" cy="-6" r="9"/></svg>
+    <b>Mängel markieren</b>
+    <p>Zoome mit zwei Fingern in ein Foto hinein, oder tippe zweimal darauf. Die anderen Fotos blenden aus. Dann tippst du auf die Stelle des Mangels.</p>
+    <p style="color:#aeaeb2;font-size:13px">Herauszoomen bringt dich zurück in die Sphäre.</p>
+    <button class="pill orange" id="coachok">Verstanden</button></div></div>
 </section>
 
 <!-- ============ DETAIL ============ -->
@@ -349,7 +373,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 // ---------------- Räume & Standpunkte ----------------
 // Ein Raum ist eine Gruppe von Scans (Standpunkten) mit gleicher roomId. Ältere Scans ohne roomId bilden je einen Raum.
 const SESSION = Math.random().toString(36).slice(2);
-const norm = s => { if (!s) return s; if (!s.roomId) s.roomId = s.id; if (!s.label) s.label = 'A'; if (!s.refs) s.refs = []; if (!s.extras) s.extras = []; return s; };
+const norm = s => { if (!s) return s; if (!s.roomId) s.roomId = s.id; if (!s.label) s.label = 'A'; if (!s.refs) s.refs = []; if (!s.extras) s.extras = []; if (!s.defects) s.defects = []; return s; };
 const fmtDate = iso => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 const roomTitle = list => (list.find(s => s.roomName) || {}).roomName || ('Raum vom ' + fmtDate(list[0].created));
 const byLabel = (a, b) => a.label.length - b.label.length || a.label.localeCompare(b.label);
@@ -993,7 +1017,7 @@ async function renderHome() {
     const photos = room.reduce((n, s) => n + s.images.length, 0), details = room.reduce((n, s) => n + s.extras.length, 0);
     const row = document.createElement('div'); row.className = 'room';
     row.innerHTML = `<div class="ph"></div><div class="body"><b></b><small></small>
-      <div class="line"><div class="chips">${room.map(s => `<button class="chip st" data-open="${esc(s.id)}" aria-label="Standpunkt ${esc(s.label)} ansehen">${stIcon(s.label)}</button>`).join('')}<button class="chip st" data-a="add" aria-label="Standpunkt ${esc(nextLabel(room))} hinzufügen">${addIcon('chip')}</button></div>
+      <div class="line"><div class="chips">${room.map(s => `<button class="chip st" data-open="${esc(s.id)}" aria-label="Standpunkt ${esc(s.label)} ansehen">${stIcon(s.label, 19)}</button>`).join('')}<button class="chip st" data-a="add" aria-label="Standpunkt ${esc(nextLabel(room))} hinzufügen">${addIcon('chip', 19)}</button></div>
       <div class="acts"><button data-a="ren" aria-label="Umbenennen">${ICON.pen}</button><button data-a="share" aria-label="Teilen">${ICON.share}</button><button data-a="zip" aria-label="ZIP">${ICON.zip}</button><button data-a="del" aria-label="Löschen">${ICON.trash}</button></div></div></div>`;
     row.querySelector('b').textContent = roomTitle(room);
     row.querySelector('small').textContent = `${room.length} ${room.length === 1 ? 'Standpunkt' : 'Standpunkte'} · ${photos} ${photos === 1 ? 'Foto' : 'Fotos'}${details ? ` · ${details} ${details === 1 ? 'Detailfoto' : 'Detailfotos'}` : ''}`;
@@ -1039,7 +1063,9 @@ function metadataOf(s) {
     created: s.created, horizontalFOV: s.horizontalFOV, verticalFOV: s.verticalFOV, overlap: s.overlap,
     images: s.images.map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, targetPitch: e.targetPitch, targetYaw: e.targetYaw, yaw: e.yaw })),
     // Detailfotos: freie Aufnahmen verdeckter Bereiche, meist von einem anderen Ort aus; Richtung nur ungefähr
-    details: (s.extras || []).map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, yaw: e.yaw }))
+    details: (s.extras || []).map(e => ({ date: e.date, file: e.file, index: e.index, pitch: e.pitch, roll: e.roll, yaw: e.yaw })),
+    // Mängel: im Foto „file“ an der Stelle u/v (0…1, von links unten), Richtung yaw/pitch in Grad wie bei den Fotos
+    defects: (s.defects || []).map((d, k) => ({ number: k + 1, note: d.note, file: d.file, u: +d.u.toFixed(4), v: +d.v.toFixed(4), yaw: +d.yaw.toFixed(2), pitch: +d.pitch.toFixed(2), date: d.date }))
   }, null, 2);
 }
 const safeName = s => s.replace(/[^\p{L}\p{N} ._-]+/gu, '_').trim() || 'Raum';
@@ -1123,8 +1149,12 @@ async function downloadZip(room) {
 const V = {
   radius: 10, maxScale: 1.6, focusRadius: 22 * D2R, dimmed: 0.6, lowPx: 512, highPx: 1600, maxHigh: 4, maxPitch: Math.PI / 2 - 0.001,
   on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
-  anim: null, gyro: false, gyroOffset: 0, renderer: null, scene: null, camera: null, token: null, mode: null, busy: false
+  anim: null, gyro: false, gyroOffset: 0, renderer: null, scene: null, camera: null, token: null, mode: null, busy: false,
+  lock: -1, lastLock: -1, lockT: 0, defSel: null   // Einzelbild-Fokus: Index des gesperrten Fotos, Überblendung 0…1, offener Mangel
 };
+// Sphäre: festes Sichtfeld, kein Zoom. Schon ein wenig Hineinzoomen öffnet das Einzelbild;
+// dort reicht der Zoom von FOV_MIN_SINGLE bis FOV_SPHERE, darüber geht es zurück in die Sphäre.
+const FOV_SPHERE = 90, FOV_EXIT = 92, ZOOM_TRIGGER = 1.5, FOV_MIN_SINGLE = 8, DEF_SIZE = 0.085;
 // Richtung im three.js-Raum (y oben, Blick bei 0/0 = −z, Gier positiv = links)
 const tDir = (yaw, pitch) => new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 const camQuat = (yaw, pitch) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
@@ -1147,6 +1177,7 @@ async function openViewer(scan, view) {
   V.gyro = false; $('vgyro').classList.remove('active'); V.fovH = 90;
   buildScene(cur, view);
   endMode();
+  showCoach();
   if (!V.on) { V.on = true; requestAnimationFrame(viewerLoop); }
 }
 function ensureRenderer() {
@@ -1175,11 +1206,13 @@ function buildScene(cur, view) {
     const frame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fmat);
     const group = new THREE.Group(); group.position.z = -V.radius; group.add(frame); group.add(plane);
     holder.add(group); V.scene.add(holder);
-    const node = { e, i, yaw, pitch, dir: tDir(yaw, pitch), holder, group, plane, frame, mat, fmat, w, h, border, low: null, high: false, rank: 0 };
+    const node = { e, i, yaw, pitch, dir: tDir(yaw, pitch), holder, group, plane, frame, mat, fmat, w, h, border, low: null, high: false, rank: 0, defs: [] };
     sizeNode(node, e.width && e.height ? e.height / e.width : h / w);
     return node;
   });
   V.nodes.slice().sort((a, b) => a.e.index - b.e.index).forEach((n, k) => n.rank = k + 1);   // laufende Nummer 1 … n
+  V.lock = -1; V.lastLock = -1; V.lockT = 0; V.defSel = null;
+  for (const d of cur.defects || []) { const n = V.nodes.find(x => x.e.file === d.file); if (n) addDefSprite(n, d); }
   if (view) { V.yaw = view.yaw; V.pitch = clamp(view.pitch, -V.maxPitch, V.maxPitch); }
   else { V.yaw = V.nodes[0].yaw; V.pitch = V.nodes[0].pitch; }
   buildOverlays();
@@ -1191,7 +1224,28 @@ function buildScene(cur, view) {
     n.low = t; if (!n.high || !n.mat.map) applyTex(n, t);
   });
 }
-function sizeNode(n, aspect) { n.plane.scale.set(n.w, n.w * aspect, 1); n.frame.scale.set(n.w + 2 * n.border, n.w * aspect + 2 * n.border, 1); }
+function sizeNode(n, aspect) {
+  n.plane.scale.set(n.w, n.w * aspect, 1); n.frame.scale.set(n.w + 2 * n.border, n.w * aspect + 2 * n.border, 1);
+  for (const sp of n.defs || []) placeDef(n, sp);
+}
+// Mangel-Markierung: weißer Ring mit rotem Schein, hängt am Foto, in dem er gesetzt wurde
+let defTexC = null;
+function defTex() {
+  if (defTexC) return defTexC;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.shadowColor = 'rgba(255,59,48,1)'; g.shadowBlur = 18;
+  g.strokeStyle = '#fff'; g.lineWidth = 9;
+  for (let k = 0; k < 2; k++) { g.beginPath(); g.arc(64, 64, 38, 0, 2 * Math.PI); g.stroke(); }
+  defTexC = new THREE.CanvasTexture(c); defTexC.minFilter = THREE.LinearFilter; defTexC.generateMipmaps = false;
+  return defTexC;
+}
+function addDefSprite(n, d) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: defTex(), depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false }));
+  sp.renderOrder = 2000003; sp.userData.def = d; sp.userData.node = n;
+  n.group.add(sp); n.defs.push(sp); placeDef(n, sp);
+  return sp;
+}
+function placeDef(n, sp) { const d = sp.userData.def; sp.position.set((d.u - 0.5) * n.plane.scale.x, (d.v - 0.5) * n.plane.scale.y, 0.02); }
 async function loadTex(scan, n, px) {
   try {
     const b = await DB.getImage(scan.id + '/' + n.e.file); if (!b) return null;
@@ -1212,6 +1266,7 @@ function clearScene() {
   if (!V.scene) return;
   for (const n of V.nodes) {
     V.scene.remove(n.holder);
+    for (const sp of n.defs) sp.material.map = null;   // geteilte Textur nicht freigeben
     const maps = new Set([n.mat.map, n.low].filter(Boolean));
     n.mat.map = null; maps.forEach(m => m.dispose());
     disposeObj(n.holder);
@@ -1220,6 +1275,7 @@ function clearScene() {
   clearOverlays();
 }
 function closeViewer() {
+  closeDefBar(); $('coach').hidden = true;
   clearScene(); V.on = false; endMode();
   $('detail').classList.remove('on');
   if (V.from === 'scan') { show('scan'); resumeCamera(); }
@@ -1332,10 +1388,15 @@ function viewerLoop(now) {
   if (!V.on) return;
   requestAnimationFrame(viewerLoop);
   if (V.anim) {
-    const k = clamp((now - V.anim.t0) / 350, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    const k = clamp((now - V.anim.t0) / (V.anim.dur || 350), 0, 1), e = 1 - Math.pow(1 - k, 3);
     V.yaw = V.anim.y0 + V.anim.dy * e; V.pitch = V.anim.p0 + V.anim.dp * e;
+    if (V.anim.df) setFov(V.anim.f0 + V.anim.df * e, true);
     if (k >= 1) V.anim = null;
   }
+  if (V.lock >= 0) clampToLock();
+  V.lockT += ((V.lock >= 0 ? 1 : 0) - V.lockT) * 0.2;
+  if (V.lockT < 0.002) V.lockT = 0;
+  const L = V.lockT, li = V.lock >= 0 ? V.lock : V.lastLock;
   if (V.gyro && orient) V.camera.quaternion.copy(gyroQuat());
   else V.camera.quaternion.copy(camQuat(V.yaw, V.pitch));
 
@@ -1345,14 +1406,21 @@ function viewerLoop(now) {
     const a = Math.acos(clamp(fwd.dot(n.dir), -1, 1));
     if (a < bestA) { bestA = a; best = n.i; }
     const t = Math.max(0, 1 - a / V.focusRadius), f = t * t * (3 - 2 * t);
-    const s = 1 + (V.maxScale - 1) * f;
+    let s = 1 + (V.maxScale - 1) * f, bright = V.dimmed + (1 - V.dimmed) * f;
+    const isL = L > 0 && n.i === li;
+    if (isL) { s = s + (V.maxScale - s) * L; bright = bright + (1 - bright) * L; }   // Einzelbild: Größe wie in der Sphärenmitte, volle Helligkeit
     n.group.scale.set(s, s, 1);
-    n.fmat.opacity = f;
-    if (n.mat.map) n.mat.color.setScalar(V.dimmed + (1 - V.dimmed) * f);
-    const order = 10000 - Math.round(a * 1000);
+    n.fmat.opacity = f * (1 - L);
+    n.mat.opacity = isL || !L ? 1 : 1 - L;
+    n.group.visible = n.mat.opacity > 0.01;
+    if (n.mat.map) n.mat.color.setScalar(bright);
+    for (const sp of n.defs) { sp.scale.set(DEF_SIZE / s, DEF_SIZE / s, 1); sp.material.opacity = n.mat.opacity; }
+    const order = isL ? 19000 : 10000 - Math.round(a * 1000);
     n.frame.renderOrder = order * 2; n.plane.renderOrder = order * 2 + 1;
   }
-  if (best >= 0 && best !== V.focused) focusChanged(best);
+  for (const hs of V.hot) hs.group.visible = L < 0.5;
+  for (const g of V.marks) g.visible = L < 0.5;
+  if (V.lock < 0 && best >= 0 && best !== V.focused) focusChanged(best);
   V.renderer.render(V.scene, V.camera);
 }
 function dirText(e) {
@@ -1364,7 +1432,7 @@ function dirText(e) {
 function focusChanged(i) {
   V.focused = i; const n = V.nodes[i], scan = V.scan, tok = V.token;
   $('vinfo').querySelector('b').textContent = (V.room.length > 1 ? scan.label + ' · ' : '') + `Bild ${n.rank} von ${V.nodes.length}`;
-  $('vinfo').querySelector('span').textContent = dirText(n.e);
+  $('vinfo').querySelector('span').textContent = dirText(n.e) + defCountText();
   V.highOrder = V.highOrder.filter(x => x !== i); V.highOrder.push(i);
   if (!n.high) {
     n.high = true;
@@ -1445,14 +1513,18 @@ function renderViewerUI() {
       : `Ausrichtung von ${man.map(s => s.label).join(', ')} unbekannt – bitte prüfen.`;
     $('vbannerbtn').textContent = unl.length ? 'Verknüpfen' : 'Prüfen';
   }
-  $('vbot').hidden = !!V.mode;
+  const single = V.lock >= 0;
+  if (single) { seg.hidden = true; bn.hidden = true; }
+  $('vbot').hidden = !!V.mode || single;
+  $('vback').hidden = !single || !!V.defSel;
+  $('vgyro').hidden = single;
   $('mbar').hidden = !V.mode;
   $('mcross').hidden = !V.mode || V.mode.kind !== 'mark';
 }
 
 // --- Gesten ---
 function bindViewerGestures() {
-  const c = $('gl'); const pts = new Map(); let start = null, pinch0 = null, last = null, vel = { x: 0, y: 0 };
+  const c = $('gl'); const pts = new Map(); let start = null, pinch0 = null, last = null, vel = { x: 0, y: 0 }, tapT = null;
   const rpp = () => V.fovH * D2R / Math.max(c.clientWidth, 1);
   c.addEventListener('pointerdown', e => {
     c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1465,12 +1537,13 @@ function bindViewerGestures() {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2 && pinch0) {
       const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-      V.fovH = clamp(pinch0.fov * pinch0.d / Math.max(d, 1), 25, 120); resizeViewer(); return;
+      setFov(pinch0.fov * pinch0.d / Math.max(d, 1)); return;
     }
     if (pts.size === 1 && last) {
       const now = performance.now(), dx = e.clientX - last.x, dy = e.clientY - last.y, dt = Math.max(now - last.t, 1);
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) start.moved = true;
       V.yaw += dx * rpp(); V.pitch = clamp(V.pitch + dy * rpp(), -V.maxPitch, V.maxPitch);
+      if (V.lock >= 0) clampToLock();
       vel = { x: dx / dt, y: dy / dt }; last = { x: e.clientX, y: e.clientY, t: now };
     }
   });
@@ -1482,14 +1555,11 @@ function bindViewerGestures() {
     pinch0 = null;
     if (V.mode) { start = null; last = null; return; }   // beim Markieren frei schauen, nicht einrasten
     if (start && !start.moved && performance.now() - start.t < 400) {
-      const r = c.getBoundingClientRect();
-      const ray = new THREE.Raycaster(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1 }, V.camera);
-      // zuerst Standpunkt-Kreise (großzügig, auf dem Bildschirm gemessen), dann Fotos
-      const hid = hotAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
-      if (hid) { switchTo(hid); start = null; last = null; return; }
-      const hits = ray.intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
-      if (hits.length) { const i = hits[0].object.userData.i; if (i === V.focused) openDetailNode(V.nodes[i]); else snapTo(i); }
-    } else if (start) {
+      // Einfach- und Doppeltipp unterscheiden
+      const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, now = performance.now();
+      if (tapT && now - tapT.t < 300 && Math.hypot(x - tapT.x, y - tapT.y) < 30) { clearTimeout(tapT.h); tapT = null; doubleTap(x, y, r); }
+      else { const h = setTimeout(() => { tapT = null; singleTap(x, y, r); }, 260); tapT = { t: now, x, y, h }; }
+    } else if (start && V.lock < 0) {
       const k = 180 * rpp();
       const y = V.yaw + vel.x * k, p = clamp(V.pitch + vel.y * k, -V.maxPitch, V.maxPitch);
       snapTo(nearestTo(tDir(y, p)));
@@ -1497,7 +1567,7 @@ function bindViewerGestures() {
     start = null; last = null;
   };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
-  c.addEventListener('wheel', e => { e.preventDefault(); V.fovH = clamp(V.fovH * Math.exp(e.deltaY * 0.001), 25, 120); resizeViewer(); }, { passive: false });
+  c.addEventListener('wheel', e => { e.preventDefault(); V.anim = null; setFov(V.fovH * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
 }
 const step = d => {
   if (!V.nodes.length) return;
@@ -1514,8 +1584,153 @@ addEventListener('keydown', e => {
   if ($('dlg').classList.contains('on')) return;
   if ($('detail').classList.contains('on')) { if (e.key === 'Escape') $('dclose').click(); return; }
   if (!V.on || V.mode) return;
+  if (V.lock >= 0) { if (e.key === 'Escape' && !V.defSel) zoomOut(); return; }
   if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape') closeViewer(); else if (e.key === 'Enter') $('vfull').click();
 });
+
+// ---------------- Einzelbild-Fokus: hineinzoomen, Mängel markieren ----------------
+function setFov(f, fromAnim) {
+  if (V.mode) { V.fovH = clamp(f, 25, 120); resizeViewer(); return; }   // Standpunkt markieren: freies Zoomen zum Zielen
+  if (V.lock < 0) {
+    if (f < FOV_SPHERE - ZOOM_TRIGGER && V.focused >= 0) { lockOn(V.focused); V.fovH = clamp(f, FOV_MIN_SINGLE, FOV_SPHERE); }
+    else V.fovH = FOV_SPHERE;
+  } else if (f >= FOV_EXIT && !V.defSel) { lockOff(); V.fovH = FOV_SPHERE; if (V.anim && V.anim.df) V.anim = null; }
+  else V.fovH = clamp(f, FOV_MIN_SINGLE, FOV_EXIT);
+  resizeViewer();
+}
+function lockOn(i) {
+  const n = V.nodes[i]; if (!n) return;
+  if (V.gyro) toggleGyro();
+  V.lock = i; V.lastLock = i;
+  $('coach').hidden = true; try { localStorage.setItem('raumscan.coach', '9'); } catch {}
+  renderViewerUI(); lockInfo();
+  // Foto in voller Auflösung für tiefes Hineinzoomen
+  const tok = V.token, scan = V.scan;
+  loadTex(scan, n, 4096).then(t => { if (!t) return; if (V.token !== tok || V.lock !== i) { t.dispose(); return; } if (n.mat.map && n.mat.map !== n.low) n.mat.map.dispose(); applyTex(n, t); n.high = true; });
+  let seen = false; try { seen = !!sessionStorage.getItem('raumscan.lockHint'); } catch {}
+  if (!seen) { toast('Einzelbild: Tippe auf einen Mangel, um ihn zu markieren.'); try { sessionStorage.setItem('raumscan.lockHint', '1'); } catch {} }
+}
+function lockOff() {
+  V.lock = -1; closeDefBar(); renderViewerUI();
+  const n = V.nodes[V.focused]; if (n) focusChanged(V.focused);
+}
+function lockInfo() {
+  const n = V.nodes[V.lock]; if (!n) return;
+  $('vinfo').querySelector('b').textContent = 'Einzelbild · ' + (V.room.length > 1 ? V.scan.label + ' · ' : '') + `Bild ${n.rank}`;
+  $('vinfo').querySelector('span').textContent = 'Tippe auf einen Mangel · Herauszoomen = Sphäre';
+}
+const defCountText = () => { const k = (V.scan && V.scan.defects || []).length; return k ? ` · ${k} ${k === 1 ? 'Mangel' : 'Mängel'}` : ''; };
+function zoomOut() {
+  closeDefBar();
+  V.anim = { t0: performance.now(), dur: 380, y0: V.yaw, p0: V.pitch, dy: 0, dp: 0, f0: V.fovH, df: FOV_EXIT + 1 - V.fovH };
+}
+// Blickmitte im gesperrten Foto halten (nicht darüber hinaus schwenken)
+function clampToLock() {
+  const n = V.nodes[V.lock]; if (!n) return;
+  const q = n.holder.quaternion, qi = q.clone().invert();
+  const f = tDir(V.yaw, V.pitch).applyQuaternion(qi);
+  if (f.z > -0.05) { V.yaw = n.yaw; V.pitch = n.pitch; return; }
+  // das Foto wird im Einzelbild um V.maxScale vergrößert gezeigt → größere Winkelausdehnung
+  const tH = Math.tan(V.scan.horizontalFOV * D2R / 2) * V.maxScale, tV = tH * n.plane.scale.y / n.plane.scale.x;
+  const vh = Math.tan(V.fovH * D2R / 2), vv = Math.tan(V.camera.fov * D2R / 2);
+  const lx = Math.max(0, tH - vh), ly = Math.max(0, tV - vv);
+  let x = f.x / -f.z, y = f.y / -f.z;
+  const cx = clamp(x, -lx, lx), cy = clamp(y, -ly, ly);
+  if (cx === x && cy === y) return;
+  const d = new THREE.Vector3(cx, cy, -1).normalize().applyQuaternion(q);
+  V.yaw = Math.atan2(-d.x, -d.z); V.pitch = clamp(Math.asin(clamp(d.y, -1, 1)), -V.maxPitch, V.maxPitch);
+}
+function rayAt(x, y, r) {
+  const ray = new THREE.Raycaster(); ray.setFromCamera({ x: x / r.width * 2 - 1, y: -y / r.height * 2 + 1 }, V.camera);
+  return ray;
+}
+// Mangel-Markierung unter dem Finger (sichtbare, ~32 px Spielraum)
+function defAt(x, y, r) {
+  let best = null, bd = 32; const p = new THREE.Vector3();
+  for (const n of V.nodes) for (const sp of n.defs) {
+    if (!n.group.visible || sp.material.opacity < 0.5) continue;
+    sp.getWorldPosition(p);
+    if (p.clone().applyMatrix4(V.camera.matrixWorldInverse).z >= 0) continue;
+    const v = p.project(V.camera), d = Math.hypot((v.x + 1) / 2 * r.width - x, (1 - v.y) / 2 * r.height - y);
+    if (d < bd) { bd = d; best = sp; }
+  }
+  return best;
+}
+function singleTap(x, y, r) {
+  if (V.mode) return;
+  const sp = defAt(x, y, r);
+  if (V.lock >= 0) {
+    if (sp && sp.userData.node.i === V.lock) { openDefBar(sp); return; }
+    if (V.defSel) { closeDefBar(); return; }
+    const n = V.nodes[V.lock], hit = rayAt(x, y, r).intersectObject(n.plane)[0];
+    if (hit && hit.uv) addDefect(n, hit.uv.x, hit.uv.y);
+    return;
+  }
+  const hid = hotAt(x, y, r.width, r.height);
+  if (hid) { switchTo(hid); return; }
+  if (sp) { focusDefect(sp); return; }
+  const hits = rayAt(x, y, r).intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
+  if (!hits.length) return;
+  const i = hits[0].object.userData.i;
+  if (i === V.focused) toast('Zum Markieren hineinzoomen: zwei Finger auseinander oder zweimal tippen.');
+  else snapTo(i);
+}
+function doubleTap(x, y, r) {
+  if (V.mode) return;
+  if (V.lock >= 0) { if (!V.defSel) zoomOut(); return; }
+  const hits = rayAt(x, y, r).intersectObjects(V.nodes.map(n => n.plane)).sort((a, b) => b.object.renderOrder - a.object.renderOrder);
+  if (!hits.length) return;
+  const i = hits[0].object.userData.i, d = hits[0].point.clone().normalize();
+  if (V.gyro) toggleGyro();
+  focusChanged(i); lockOn(i);
+  const ty = Math.atan2(-d.x, -d.z), tp = Math.asin(clamp(d.y, -1, 1));
+  V.anim = { t0: performance.now(), dur: 380, y0: V.yaw, p0: V.pitch, dy: wrap(ty - V.yaw), dp: tp - V.pitch, f0: V.fovH, df: 34 - V.fovH };
+}
+// in der Sphäre auf einen Mangel tippen: in sein Foto hineinzoomen
+function focusDefect(sp) {
+  const n = sp.userData.node, p = new THREE.Vector3(); sp.getWorldPosition(p); p.normalize();
+  focusChanged(n.i); lockOn(n.i);
+  V.anim = { t0: performance.now(), dur: 380, y0: V.yaw, p0: V.pitch, dy: wrap(Math.atan2(-p.x, -p.z) - V.yaw), dp: Math.asin(clamp(p.y, -1, 1)) - V.pitch, f0: V.fovH, df: 30 - V.fovH };
+  setTimeout(() => { if (V.lock === n.i) openDefBar(sp); }, 400);
+}
+async function addDefect(n, u, v) {
+  // wahre Richtung des Bildpunkts (für Export und spätere Standpunkte)
+  const tH = Math.tan(V.scan.horizontalFOV * D2R / 2), tV = tH * n.plane.scale.y / n.plane.scale.x;
+  const dir = new THREE.Vector3((u * 2 - 1) * tH, (v * 2 - 1) * tV, -1).normalize().applyQuaternion(n.holder.quaternion);
+  const d = { id: 'M' + Date.now().toString(36), file: n.e.file, u, v, yaw: Math.atan2(-dir.x, -dir.z) * R2D, pitch: Math.asin(clamp(dir.y, -1, 1)) * R2D, note: '', date: new Date().toISOString() };
+  V.scan.defects.push(d);
+  await DB.putScan(V.scan);
+  openDefBar(addDefSprite(n, d), true);
+}
+function openDefBar(sp, isNew) {
+  V.defSel = sp;
+  const k = V.scan.defects.indexOf(sp.userData.def) + 1;
+  $('dtitle').textContent = (isNew ? 'Mangel gesetzt · ' : '') + 'Mangel ' + k;
+  $('dnote').value = sp.userData.def.note || '';
+  $('dbar').hidden = false; renderViewerUI();
+}
+function closeDefBar() {
+  if (V.defSel) { const d = V.defSel.userData.def, t = $('dnote').value.trim(); if (t !== (d.note || '')) { d.note = t; DB.putScan(V.scan); } }
+  V.defSel = null; $('dbar').hidden = true; $('dnote').blur(); renderViewerUI();
+  if (V.lock >= 0) lockInfo(); else if (V.focused >= 0) $('vinfo').querySelector('span').textContent = dirText(V.nodes[V.focused].e) + defCountText();
+}
+$('dok').onclick = closeDefBar;
+$('ddel').onclick = async () => {
+  const sp = V.defSel; if (!sp) return;
+  const n = sp.userData.node, d = sp.userData.def;
+  V.scan.defects = V.scan.defects.filter(x => x !== d);
+  n.group.remove(sp); sp.material.map = null; sp.material.dispose(); n.defs = n.defs.filter(x => x !== sp);
+  V.defSel = null; await DB.putScan(V.scan); closeDefBar(); toast('Mangel gelöscht');
+};
+$('vback').onclick = zoomOut;
+function showCoach() {
+  let k = 0; try { k = +localStorage.getItem('raumscan.coach') || 0; } catch {}
+  let shown = false; try { shown = !!sessionStorage.getItem('raumscan.coachShown'); } catch {}
+  if (k >= 3 || shown) return;
+  try { localStorage.setItem('raumscan.coach', String(k + 1)); sessionStorage.setItem('raumscan.coachShown', '1'); } catch {}
+  $('coach').hidden = false;
+}
+$('coachok').onclick = () => { $('coach').hidden = true; try { localStorage.setItem('raumscan.coach', '9'); } catch {} };
 
 // ---------------- Standpunkte verknüpfen ----------------
 async function reloadRoom() {
@@ -1634,7 +1849,7 @@ function startMark(name) {
   if (!V.gyro && V.pitch > -0.3) V.anim = { t0: performance.now(), y0: V.yaw, p0: V.pitch, dy: 0, dp: -0.6 - V.pitch };
   renderViewerUI();
 }
-function endMode() { V.mode = null; $('mbar').innerHTML = ''; renderViewerUI(); }
+function endMode() { V.mode = null; $('mbar').innerHTML = ''; if (V.lock < 0 && V.fovH !== 90 && V.renderer) { V.fovH = 90; resizeViewer(); } renderViewerUI(); }
 
 async function confirmMark(name) {
   const d = viewDir();
@@ -1754,12 +1969,121 @@ $('dshare').onclick = async () => {
   } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen fehlgeschlagen'); }
 };
 
+// ======================= TESTRAUM (nur zum Testen) =======================
+// Erzeugt beim Laden einen berechneten Beispielraum mit zwei verknüpften Standpunkten (A, B)
+// und zwei Detailfotos, damit man ohne Kamera (z. B. am PC) testen kann.
+// Entfernen: DEMO_ROOM = false setzen. Beim nächsten Laden wird der Testraum dann gelöscht.
+// Danach kann dieser ganze Block samt der Zeile „ensureDemoRoom()“ weiter unten gelöscht werden.
+const DEMO_ROOM = true;
+const DEMO = { roomId: 'demo-testraum', version: 1, name: 'Testraum (Demo)', h: 1.5, W: 450, H: 600,
+  // Raum im Rahmen von A (Meter): x vorn, y links, z oben
+  box: { x0: -2.2, x1: 3.2, y0: -2.1, y1: 2.1, z1: 2.6 },
+  B: { p: [1.9, -1.0], theta: 60 * D2R } };
+async function ensureDemoRoom() {
+  const all = (await DB.allScans()).map(norm).filter(s => s.roomId === DEMO.roomId);
+  if (!DEMO_ROOM) { for (const s of all) await DB.delScan(s); return all.length > 0; }
+  if (all.length >= 2 && all.every(s => s.demoVersion === DEMO.version)) return false;
+  for (const s of all) await DB.delScan(s);
+  toast('Testraum wird erzeugt …');
+  const L = 63 * D2R, hF = 2 * Math.atan(Math.tan(L / 2) * 3 / 4), vF = L;
+  const grid = makeGrid(hF, vF, 0.3, true);
+  const created = new Date(Date.now() - 3600e3).toISOString();
+  // gegenseitige Bodenmarken → exakte Verknüpfung
+  const pB = DEMO.B.p, dAB = Math.hypot(pB[0], pB[1]);
+  const vBA = rot2(-DEMO.B.theta, [-pB[0], -pB[1]]), dBA = Math.hypot(vBA[0], vBA[1]);
+  const mk = (label, pos, theta, refs) => ({
+    id: 'Demo_' + label, created, horizontalFOV: hF * R2D, verticalFOV: vF * R2D, overlap: 0.3, images: [],
+    roomId: DEMO.roomId, roomName: DEMO.name, label, refs, camHeight: DEMO.h, session: 'demo', startYaw: 0, compass: null,
+    extras: [], demoVersion: DEMO.version, _pos: pos, _theta: theta
+  });
+  const A = mk('A', [0, 0], 0, [{ name: '@Demo_B', yaw: Math.atan2(pB[1], pB[0]), pitch: -Math.atan(DEMO.h / dAB) }]);
+  const B = mk('B', pB, DEMO.B.theta, [{ name: '@Demo_A', yaw: Math.atan2(vBA[1], vBA[0]), pitch: -Math.atan(DEMO.h / dBA) }]);
+  for (const s of [A, B]) {
+    for (let i = 0; i < grid.length; i++) {
+      const g = grid[i], file = 'Bild_' + String(i + 1).padStart(3, '0') + '.jpg';
+      await DB.putImage(s.id + '/' + file, await demoShot([s._pos[0], s._pos[1], DEMO.h], s._theta, g.yaw, g.pitch, hF, vF));
+      s.images.push({ index: i, file, yaw: wrap(g.yaw) * R2D, pitch: g.pitch * R2D, roll: 0, targetYaw: wrap(g.yaw) * R2D, targetPitch: g.pitch * R2D,
+        date: created, width: DEMO.W, height: DEMO.H });
+    }
+  }
+  // zwei Detailfotos in A: nah an der rechten Wand (Bild und Fleck)
+  for (const [n, yaw, pitch, pos] of [[1, -90 * D2R, 0, [0.85, 0.2, 1.5]], [2, -95 * D2R, -28 * D2R, [2.1, -0.6, 1.4]]]) {
+    const file = 'Detail_' + String(n).padStart(3, '0') + '.jpg';
+    await DB.putImage(A.id + '/' + file, await demoShot(pos, 0, yaw, pitch, hF * 0.8, vF * 0.8));
+    A.extras.push({ index: n, file, yaw: yaw * R2D, pitch: pitch * R2D, roll: 0, date: created, width: DEMO.W, height: DEMO.H });
+  }
+  for (const s of [A, B]) { delete s._pos; delete s._theta; await DB.putScan(s); }
+  return true;
+}
+// Ein Foto des berechneten Raums: Kamera an pos (Raumrahmen), Standpunkt-Drehung theta, Blick yaw/pitch (lokal)
+async function demoShot(pos, theta, yaw, pitch, hF, vF) {
+  const W = DEMO.W, H = DEMO.H, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data, bx = DEMO.box;
+  const tx = Math.tan(hF / 2), ty = Math.tan(vF / 2), cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const ct = Math.cos(theta), st = Math.sin(theta);
+  for (let j = 0; j < H; j++) {
+    const yc = (1 - 2 * (j + 0.5) / H) * ty;
+    for (let i = 0; i < W; i++) {
+      const xc = (2 * (i + 0.5) / W - 1) * tx;
+      // Kamerastrahl (three.js-Achsen: x rechts, y oben, −z vorn) drehen: erst Nick, dann Gier
+      const y1 = yc * cp + sp, z1 = yc * sp - cp;        // z = −1 vorn
+      const x3 = xc * cy + z1 * sy, z3 = -xc * sy + z1 * cy, y3 = y1;
+      // → lokaler Bodenrahmen (vorn, links, oben), dann in den Raumrahmen drehen
+      const lf = -z3, ll = -x3;
+      const dx = lf * ct - ll * st, dy = lf * st + ll * ct, dz = y3;
+      const col = demoColor(pos, dx, dy, dz, bx);
+      const k = (j * W + i) * 4; d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  await sleep(0);   // Oberfläche zwischendurch atmen lassen
+  return blob;
+}
+function demoColor(o, dx, dy, dz, b) {
+  let t = Infinity, s = '';
+  const hit = (tt, name) => { if (tt > 1e-6 && tt < t) { t = tt; s = name; } };
+  if (dx) { hit((b.x1 - o[0]) / dx, 'front'); hit((b.x0 - o[0]) / dx, 'back'); }
+  if (dy) { hit((b.y1 - o[1]) / dy, 'left'); hit((b.y0 - o[1]) / dy, 'right'); }
+  if (dz) { hit((0 - o[2]) / dz, 'floor'); hit((b.z1 - o[2]) / dz, 'ceil'); }
+  const x = o[0] + t * dx, y = o[1] + t * dy, z = o[2] + t * dz;
+  let c;
+  if (s === 'floor') {   // Dielen
+    const plank = Math.floor((y + 5) * 5), off = (plank % 3) * 0.7, seam = ((x + off + 10) % 1.4) < 0.015 || ((y + 5) * 5 % 1) < 0.04;
+    const v = 0.85 + 0.15 * Math.sin(plank * 12.9898);
+    c = seam ? [110, 80, 55] : [190 * v, 150 * v, 105 * v];
+  } else if (s === 'ceil') {
+    c = Math.hypot(x - 0.5, y) < 0.25 ? [255, 250, 225] : [238, 238, 234];
+  } else {
+    const u = s === 'front' || s === 'back' ? y : x;   // waagrechte Wandkoordinate
+    c = { front: [232, 226, 214], back: [222, 214, 198], left: [214, 222, 228], right: [228, 222, 228] }[s].slice();
+    if (z < 0.09) c = [90, 85, 80];                                                       // Sockelleiste
+    if (s === 'front' && u > -0.45 && u < 0.45 && z < 2.05) {                              // Tür
+      c = (Math.abs(u + 0.32) < 0.04 && Math.abs(z - 1.05) < 0.03) ? [200, 200, 205] : [140, 98, 64];
+      if (u < -0.42 || u > 0.42 || z > 2.0) c = [240, 240, 240];
+    }
+    if (s === 'left' && u > 0.1 && u < 1.6 && z > 0.9 && z < 2.15) {                       // Fenster
+      const frame = u < 0.16 || u > 1.54 || z < 0.96 || z > 2.09 || Math.abs(u - 0.85) < 0.03;
+      c = frame ? [245, 245, 245] : [150 + 60 * (z - 0.9), 195 + 30 * (z - 0.9), 240];
+    }
+    if (s === 'right' && u > 0.4 && u < 1.3 && z > 1.2 && z < 1.85) c = (u < 0.45 || u > 1.25 || z < 1.25 || z > 1.8) ? [60, 50, 40] : [235, 150, 60];   // Bild
+    if (s === 'right' && Math.hypot(u - 2.2, z - 0.45) < 0.28) { const k = 1 - Math.hypot(u - 2.2, z - 0.45) / 0.28; c = c.map(v => v - 70 * k); }   // Feuchtefleck
+    if (s === 'back' && u > -1.0 && u < 0.4 && z > 0.2 && z < 0.8) c = ((u * 20 | 0) % 2) ? [235, 235, 235] : [215, 215, 215];   // Heizkörper
+    const edge = Math.min(z, b.z1 - z, Math.abs(u - (s === 'front' || s === 'back' ? b.y0 : b.x0)), Math.abs(u - (s === 'front' || s === 'back' ? b.y1 : b.x1)));
+    const ao = 1 - 0.18 * Math.exp(-edge * 5); c = c.map(v => v * ao);                    // dunklere Ecken
+  }
+  const fall = 1 - Math.min(0.25, t * 0.035);
+  return c.map(v => Math.max(0, Math.min(255, v * fall)));
+}
+// ===================== Ende TESTRAUM =====================
+
 // Los
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) $('starterr').textContent = 'Dieser Browser bietet keinen Kamerazugriff (oder die Seite ist nicht über https:// geöffnet).';
 requestAnimationFrame(tick);
 renderHome();
+ensureDemoRoom().then(changed => { if (changed) renderHome(); }).catch(() => {});   // TESTRAUM
 // Testzugang (nur für automatische Tests)
-window.__rs = { computePoses, solvePair, pairsOf, floorPt, openViewer, switchTo, V, DB, S, finish };
+window.__rs = { computePoses, solvePair, pairsOf, floorPt, openViewer, switchTo, V, DB, S, finish, setFov, addDefect, zoomOut };
 }
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
