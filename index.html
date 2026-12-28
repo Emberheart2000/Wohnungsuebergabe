@@ -47,7 +47,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap
 .modes button:disabled{opacity:.35}
 .cnt{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;flex:none;font-variant-numeric:tabular-nums}
 .sp{flex:none;display:block;overflow:visible}
-.chip.add{display:grid;place-items:center;padding:0 8px}
+.chip.st{width:52px;height:56px;min-width:0;padding:0;border-radius:16px;display:grid;place-items:center}
 .cnt small{display:block;font-size:10px;font-weight:600;color:#d1d1d6;margin-top:-4px}
 .armed{display:flex;align-items:center;gap:10px;border-radius:14px;padding:8px 8px 8px 14px;margin-bottom:12px;font-size:14px}
 .armed span{flex:1}
@@ -94,7 +94,7 @@ select{width:100%;font:inherit;font-size:16px;background:#3a3a3c;color:#fff;bord
 .room .line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{min-width:40px;height:36px;padding:0 12px;border-radius:18px;background:#3a3a3c;font-weight:600;font-size:15px}
-.chip.add{background:none;border:1.5px dashed #636366;color:#aeaeb2}
+
 .acts{display:flex;gap:6px;margin-left:auto}
 .acts button{width:36px;height:36px;border-radius:50%;background:#3a3a3c;display:grid;place-items:center}
 .acts svg.i{width:18px;height:18px}
@@ -266,10 +266,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const meters = d => d.toFixed(1).replace('.', ',') + ' m';
 // Standpunkt-Symbol: kräftiger Buchstabe auf einer weißen Ellipse (Boden), dunkle Kontur für Kontrast
-const spIcon = (letter, w = 30) => `<svg class="sp" width="${w}" height="${Math.round(w * 0.9)}" viewBox="0 0 36 32" aria-hidden="true">
-  <defs><filter id="spsh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0.8" stdDeviation="1" flood-color="#000" flood-opacity=".45"/></filter></defs>
-  <text x="18" y="22.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Roboto,sans-serif" font-size="26" font-weight="800" fill="#fff" filter="url(#spsh)">${esc(letter)}</text>
-  <ellipse cx="18" cy="25.5" rx="15.5" ry="5" fill="#fff" stroke="rgba(0,0,0,.22)" stroke-width="1" filter="url(#spsh)"/></svg>`;
+// Standort-Icon (Variante 3): Buchstabe schwebt mit Abstand über einem Bodenring
+const stIcon = (letter, w = 32) => `<svg class="sp" width="${w}" height="${Math.round(w * 88 / 72)}" viewBox="0 0 72 88" aria-hidden="true">
+  <ellipse cx="36" cy="76" rx="30" ry="9" fill="rgba(255,255,255,.2)" stroke="#fff" stroke-width="5"/>
+  <text x="36" y="56" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Roboto,sans-serif" font-size="54" font-weight="800" fill="#fff">${esc(letter)}</text></svg>`;
+// Standort hinzufügen (Variante g): Plus auf abgerundeter Kachel über dem Bodenring
+// tone 'chip' = auf grauem Knopf, 'orange' = auf orangem Knopf
+const addIcon = (tone = 'chip', w = 32) => {
+  const ring = '#fff', tile = '#fff', plus = tone === 'orange' ? '#ff9500' : '#3a3a3c';
+  return `<svg class="sp" width="${w}" height="${Math.round(w * 88 / 72)}" viewBox="0 0 72 88" aria-hidden="true">
+  <ellipse cx="36" cy="76" rx="30" ry="9" fill="${tone === 'orange' ? 'none' : 'rgba(255,255,255,.2)'}" stroke="${ring}" stroke-width="5"/>
+  <rect x="12" y="8" width="48" height="48" rx="14" fill="${tile}"/>
+  <path d="M36 20v24M24 32h24" stroke="${plus}" stroke-width="7" stroke-linecap="round"/></svg>`;
+};
 const ICON = {
   gear: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   stack: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>',
@@ -575,7 +584,7 @@ function renderBottom() {
         <button class="pill glass" id="bdone" style="flex:none;width:84px;padding:0">Fertig</button></div>`;
     } else if (complete) {
       body = `<div style="display:flex;flex-direction:column;gap:12px">
-        <button class="pill orange" id="bmore">${spIcon(S.nextLbl || 'B')} Weiterer Standpunkt im Raum</button>
+        <button class="pill orange" id="bmore">${addIcon('orange', 26)} Weiterer Standpunkt im Raum</button>
         <div class="row"><button class="pill green" id="bview">${ICON.globe} Ansehen</button>
         <button class="pill glass" id="bnew">Zur Übersicht</button></div></div>`;
     } else {
@@ -984,7 +993,7 @@ async function renderHome() {
     const photos = room.reduce((n, s) => n + s.images.length, 0), details = room.reduce((n, s) => n + s.extras.length, 0);
     const row = document.createElement('div'); row.className = 'room';
     row.innerHTML = `<div class="ph"></div><div class="body"><b></b><small></small>
-      <div class="line"><div class="chips">${room.map(s => `<button class="chip" data-open="${esc(s.id)}">${esc(s.label)}</button>`).join('')}<button class="chip add" data-a="add" aria-label="Standpunkt ${esc(nextLabel(room))} hinzufügen">${spIcon(nextLabel(room), 28)}</button></div>
+      <div class="line"><div class="chips">${room.map(s => `<button class="chip st" data-open="${esc(s.id)}" aria-label="Standpunkt ${esc(s.label)} ansehen">${stIcon(s.label)}</button>`).join('')}<button class="chip st" data-a="add" aria-label="Standpunkt ${esc(nextLabel(room))} hinzufügen">${addIcon('chip')}</button></div>
       <div class="acts"><button data-a="ren" aria-label="Umbenennen">${ICON.pen}</button><button data-a="share" aria-label="Teilen">${ICON.share}</button><button data-a="zip" aria-label="ZIP">${ICON.zip}</button><button data-a="del" aria-label="Löschen">${ICON.trash}</button></div></div></div>`;
     row.querySelector('b').textContent = roomTitle(room);
     row.querySelector('small').textContent = `${room.length} ${room.length === 1 ? 'Standpunkt' : 'Standpunkte'} · ${photos} ${photos === 1 ? 'Foto' : 'Fotos'}${details ? ` · ${details} ${details === 1 ? 'Detailfoto' : 'Detailfotos'}` : ''}`;
@@ -1232,22 +1241,20 @@ function labelSprite(text, bg) {
   sp.renderOrder = 2000002;
   return sp;
 }
-// Standort-Symbol als Textur: „Standort“, großer Buchstabe, davor die Ellipse (verdeckt den Fuß des Buchstabens)
-const SP_SIZE = 0.42, SP_ANCHOR = 1 - 206 / 256;   // Größe (relativ zur Bildhöhe), Ankerpunkt = Ellipsenmitte
+// Standort-Symbol als Textur (Variante 3): großer Buchstabe, darunter mit Abstand ein Bodenring
+const SP_SIZE = 0.36, SP_ANCHOR = 1 - 214 / 256;   // Größe (relativ zur Bildhöhe), Ankerpunkt = Ringmitte
 const spTex = {};
 function standortTex(letter) {
   if (spTex[letter]) return spTex[letter];
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-  const font = (w, px) => `${w} ${px}px -apple-system,BlinkMacSystemFont,Roboto,sans-serif`;
-  g.textAlign = 'center'; g.fillStyle = '#fff';
-  g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 10; g.shadowOffsetY = 2;
-  g.font = font(700, 34); g.fillText('Standort', 128, 64);
-  g.font = font(800, 160); g.fillText(letter, 128, 197);
-  // Ellipse: weicher Schatten, weiße Fläche mit leichtem Verlauf, feiner Rand
-  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4;
-  const gr = g.createLinearGradient(0, 178, 0, 234); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#e6e6e6');
-  g.fillStyle = gr; g.beginPath(); g.ellipse(128, 206, 104, 26, 0, 0, 2 * Math.PI); g.fill();
-  g.shadowColor = 'transparent'; g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2; g.stroke();
+  g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 14; g.shadowOffsetY = 3;
+  // Ring: halbtransparente Fläche + weißer Rand
+  g.beginPath(); g.ellipse(128, 214, 96, 26, 0, 0, 2 * Math.PI);
+  g.fillStyle = 'rgba(255,255,255,.28)'; g.fill();
+  g.lineWidth = 12; g.strokeStyle = '#fff'; g.stroke();
+  // Buchstabe mit klarem Abstand darüber
+  g.font = '800 168px -apple-system,BlinkMacSystemFont,Roboto,sans-serif';
+  g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText(letter, 128, 170);
   const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
   return spTex[letter] = t;
 }
@@ -1538,7 +1545,7 @@ function openLink() {
   const cur = V.scan, others = V.room.filter(s => s !== cur), body = $('linkbody');
   if (!others.length) {
     body.innerHTML = `<p class="foot" style="margin-top:0">Dieser Raum hat bisher nur einen Standpunkt. Stell dich an eine zweite Stelle im Raum und nimm sie auf. Danach kannst du hier zwischen beiden wechseln.</p>
-      <button class="pill orange" id="laddsp" style="width:100%">${spIcon(nextLabel(V.room))} Standpunkt ${esc(nextLabel(V.room))} aufnehmen</button>`;
+      <button class="pill orange" id="laddsp" style="width:100%">${addIcon('orange', 26)} Standpunkt ${esc(nextLabel(V.room))} aufnehmen</button>`;
     $('laddsp').onclick = () => { closeSheet('linksheet'); clearScene(); V.on = false; endMode(); goScan(cur.roomId); };
     openSheet('linksheet'); return;
   }
