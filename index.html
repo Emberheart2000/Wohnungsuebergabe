@@ -1151,7 +1151,7 @@ const V = {
   on: false, scan: null, room: [], poses: {}, nodes: [], hot: [], marks: [], yaw: 0, pitch: 0, fovH: 90, focused: -1, highOrder: [],
   anim: null, gyro: false, gyroOffset: 0, renderer: null, scene: null, camera: null, token: null, mode: null, busy: false,
   lock: -1, lastLock: -1, lockT: 0, defSel: null, defs: [],   // defs: Mangel-Markierungen (in der Szene, je Bild neu platziert)  // Einzelbild-Fokus: Index des gesperrten Fotos, Überblendung 0…1, offener Mangel
-  touches: 0, blockGesture: false,   // laufende Berührungen; Sperre nach Wechsel zur Sphäre bis alle Finger los sind
+  touches: 0, blockGesture: false, zoomVel: 0, zt: null, exitP: 0, gMin: Infinity,   // Zoomtempo (ln Sichtfeld je s), Fortschritt Richtung Sphäre 0…1   // laufende Berührungen; Sperre nach Wechsel zur Sphäre bis alle Finger los sind
   pan: { x: 0, y: 0 }   // Einzelbild: Bildmitte als Tangens-Versatz, Kamera blickt frontal aufs Foto
 };
 // Sphäre: festes Sichtfeld, kein Zoom. Schon ein wenig Hineinzoomen öffnet das Einzelbild;
@@ -1436,7 +1436,7 @@ function viewerLoop(now) {
     if (V.anim && k >= 1) V.anim = null;
   }
   if (V.lock >= 0) clampToLock();
-  V.lockT += ((V.lock >= 0 ? 1 : 0) - V.lockT) * 0.2;
+  V.lockT += ((V.lock >= 0 ? 1 - 0.7 * V.exitP : 0) - V.lockT) * 0.2;
   if (V.lockT < 0.002) V.lockT = 0;
   const L = V.lockT, li = V.lock >= 0 ? V.lock : V.lastLock;
   if (V.lock >= 0) frontalCamera();
@@ -1570,7 +1570,7 @@ function renderViewerUI() {
 
 // --- Gesten ---
 function bindViewerGestures() {
-  const c = $('gl'); const pts = new Map(); let start = null, pinch0 = null, last = null, vel = { x: 0, y: 0 }, tapT = null;
+  const c = $('gl'); const pts = new Map(); let start = null, pinch0 = null, last = null, vel = { x: 0, y: 0 }, tapT = null, wheelT = null;
   const rpp = () => V.fovH * D2R / Math.max(c.clientWidth, 1);
   c.addEventListener('pointerdown', e => {
     c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1578,7 +1578,7 @@ function bindViewerGestures() {
     if (V.blockGesture) return;
     V.anim = null;
     if (pts.size === 1) { if (V.gyro) toggleGyro(); start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; last = { x: e.clientX, y: e.clientY, t: performance.now() }; vel = { x: 0, y: 0 }; }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: V.fovH }; if (start) start.moved = true; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: V.fovH }; resetZoomTrack(); if (start) start.moved = true; }
   });
   c.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
@@ -1606,7 +1606,7 @@ function bindViewerGestures() {
       if (!pts.size) { V.blockGesture = false; start = null; last = null; pinch0 = null; }
       return;
     }
-    if (pts.size === 1) { const p = [...pts.values()][0]; last = { x: p.x, y: p.y, t: performance.now() }; pinch0 = null; return; }
+    if (pts.size === 1) { const p = [...pts.values()][0]; last = { x: p.x, y: p.y, t: performance.now() }; if (pinch0) zoomRelease(); pinch0 = null; return; }
     if (pts.size) return;
     pinch0 = null;
     if (V.mode) { start = null; last = null; return; }   // beim Markieren frei schauen, nicht einrasten
@@ -1625,8 +1625,10 @@ function bindViewerGestures() {
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
   c.addEventListener('wheel', e => {
     e.preventDefault(); V.anim = null;
+    if (!wheelT) resetZoomTrack();   // neue Mausrad-Geste
     const r = c.getBoundingClientRect();
     setFov(V.fovH * Math.exp(e.deltaY * 0.0015), false, { x: e.clientX - r.left, y: e.clientY - r.top });
+    clearTimeout(wheelT); wheelT = setTimeout(() => { wheelT = null; zoomRelease(true); }, 160);
   }, { passive: false });
 }
 const step = d => {
@@ -1671,7 +1673,12 @@ function setFov(f, fromAnim, anchor) {
   } else if (f >= FOV_EXIT && !V.defSel) { lockOff(); V.fovH = FOV_SPHERE; if (V.anim && V.anim.df) V.anim = null; }
   else V.fovH = clamp(f, FOV_MIN_SINGLE, FOV_EXIT);
   const wasLocked = V.lock >= 0;
+  if (!fromAnim) trackZoom(V.fovH);
   resizeViewer();
+  // Fortschritt Richtung Sphäre zählt nur, wenn in dieser Geste wirklich herausgezoomt wurde
+  if (!fromAnim) V.gMin = Math.min(V.gMin, V.fovH);
+  const out = V.fovH > V.gMin * 1.08;
+  V.exitP = wasLocked && out ? clamp((V.fovH - fitFov()) / (FOV_EXIT - fitFov()), 0, 1) : 0;
   if (wasLocked && anchor && W) {
     // Punkt unter dem Zeiger (Tangens-Koordinaten im Foto) festhalten
     const t0 = Math.tan(oldV * D2R / 2), t1 = Math.tan(V.camera.fov * D2R / 2);
@@ -1679,6 +1686,25 @@ function setFov(f, fromAnim, anchor) {
     V.pan.x += ox * (t0 - t1); V.pan.y += oy * (t0 - t1);
     clampToLock();
   }
+}
+// Sichtfeld, bei dem das (vergrößerte) Foto genau die Bildschirmbreite füllt
+function fitFov() {
+  const tH = Math.tan(V.scan.horizontalFOV * D2R / 2) * V.maxScale;
+  return Math.min(FOV_EXIT - 4, 2 * Math.atan(tH) * R2D);
+}
+function trackZoom(f) {
+  const now = performance.now(), lf = Math.log(f);
+  if (V.zt) { const dt = (now - V.zt.t) / 1000; if (dt > 0.004) V.zoomVel = V.zoomVel * 0.5 + (lf - V.zt.lf) / dt * 0.5; }
+  V.zt = { t: now, lf };
+}
+function resetZoomTrack() { V.zoomVel = 0; V.zt = null; V.gMin = Infinity; V.exitP = 0; }
+// Ende einer Zoomgeste im Einzelbild: Tempo und Weg entscheiden, ob es zurück in die Sphäre geht
+function zoomRelease(fromWheel) {
+  if (V.lock < 0 || V.defSel) { resetZoomTrack(); return; }
+  const idle = V.zt ? performance.now() - V.zt.t : 1e9, vel = idle > (fromWheel ? 260 : 140) ? 0 : V.zoomVel, fit = fitFov();
+  if ((vel > 1.2 && V.fovH > fit * 0.45) || V.exitP > 0.3) zoomOut();
+  else if (V.fovH > fit) V.anim = { t0: performance.now(), dur: 260, f0: V.fovH, df: fit - V.fovH };   // zurückfedern
+  resetZoomTrack();
 }
 function lockOn(i) {
   const n = V.nodes[i]; if (!n) return;
@@ -1696,6 +1722,7 @@ function lockOn(i) {
   if (!seen) { toast('Einzelbild: Tippe auf einen Mangel, um ihn zu markieren.'); try { sessionStorage.setItem('raumscan.lockHint', '1'); } catch {} }
 }
 function lockOff() {
+  V.exitP = 0;
   const n = V.nodes[V.lock];
   if (n) {
     const d = new THREE.Vector3(V.pan.x, V.pan.y, -1).normalize().applyQuaternion(camQuat(n.yaw, n.pitch));
